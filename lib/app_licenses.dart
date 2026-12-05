@@ -29,11 +29,32 @@ void registerAppLicenses() {
       'Yozai': 'Yozai · LXGW / Y.OzFont',
       'LXGWWenKaiTC': 'LXGW WenKai TC · LXGW / Klee Project',
       'OpenHuninn': 'jf open Huninn · justfont / Kosugi Maru',
+      'GenYoMin2TW': 'GenYoMin 2 TW · ButTaiwan',
+      'GenRyuMin2TW': 'GenRyuMin 2 TW · ButTaiwan',
+      'GenWanMin2TW': 'GenWanMin 2 TW · ButTaiwan',
+      'SmileySans': 'Smiley Sans · atelier-anchor',
+      'IBMPlexSerif': 'IBM Plex Serif · IBM',
+      'PTSerif': 'PT Serif · ParaType',
+      'Spectral': 'Spectral · Production Type',
+      'CrimsonPro': 'Crimson Pro · Jacques Le Bailly',
+      'Newsreader': 'Newsreader · Production Type',
+      'Alegreya': 'Alegreya · Huerta Tipográfica',
+      'GentiumBookPlus': 'Gentium Book Plus · SIL International',
+      'Bitter': 'Bitter · Sol Matas',
+      'LibreBaskerville': 'Libre Baskerville · Impallari Type',
+      'OpenSans': 'Open Sans · Steve Matteson',
+      'PublicSans': 'Public Sans · USWDS',
+      'FiraSans': 'Fira Sans · Mozilla / Carrois',
+      'IBMPlexSans': 'IBM Plex Sans · IBM',
     }.entries) {
       yield LicenseEntryWithLineBreaks([
         entry.value,
       ], await rootBundle.loadString('assets/fonts/OFL-${entry.key}.txt'));
     }
+    // LXGW ZhiSong is IPA Font License v1.0, not OFL: separate file, not OFL-*.
+    yield LicenseEntryWithLineBreaks(const [
+      'LXGW ZhiSong · LXGW / IPA Font License v1.0',
+    ], await rootBundle.loadString('assets/fonts/IPA-LXGWZhiSong.txt'));
     yield LicenseEntryWithLineBreaks(const [
       'edge-tts protocol · rany',
     ], await rootBundle.loadString('assets/licenses/edge-tts.txt'));

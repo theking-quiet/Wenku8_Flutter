@@ -12,7 +12,25 @@ enum AppTypeface {
   sourceHanSerifTW('思源宋体 · 繁体', 'WenkuSourceHanSerifTW'),
   sourceHanSansTW('思源黑体 · 繁体', 'WenkuSourceHanSansTW'),
   lxgwWenKaiTC('霞鹜文楷 TC', 'WenkuLXGWWenKaiTC'),
-  openHuninn('jf open 粉圆', 'WenkuOpenHuninn');
+  openHuninn('jf open 粉圆', 'WenkuOpenHuninn'),
+  genYoMin2TW('源樣明體', 'WenkuGenYoMin2TW'),
+  genRyuMin2TW('源流明體', 'WenkuGenRyuMin2TW'),
+  genWanMin2TW('源雲明體', 'WenkuGenWanMin2TW'),
+  lxgwZhiSong('霞鹜緻宋', 'WenkuLXGWZhiSong'),
+  smileySans('得意黑', 'WenkuSmileySans'),
+  ibmPlexSerif('IBM Plex Serif', 'WenkuIBMPlexSerif'),
+  ptSerif('PT Serif', 'WenkuPTSerif'),
+  spectral('Spectral', 'WenkuSpectral'),
+  crimsonPro('Crimson Pro', 'WenkuCrimsonPro'),
+  newsreader('Newsreader', 'WenkuNewsreader'),
+  alegreya('Alegreya', 'WenkuAlegreya'),
+  gentiumBookPlus('Gentium Book Plus', 'WenkuGentiumBookPlus'),
+  bitter('Bitter', 'WenkuBitter'),
+  libreBaskerville('Libre Baskerville', 'WenkuLibreBaskerville'),
+  openSans('Open Sans', 'WenkuOpenSans'),
+  publicSans('Public Sans', 'WenkuPublicSans'),
+  firaSans('Fira Sans', 'WenkuFiraSans'),
+  ibmPlexSans('IBM Plex Sans', 'WenkuIBMPlexSans');
 
   const AppTypeface(this.label, this.family);
   final String label;

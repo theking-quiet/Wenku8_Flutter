@@ -123,6 +123,24 @@ flutter:
     - assets/fonts/OFL-Yozai.txt
     - assets/fonts/OFL-LXGWWenKaiTC.txt
     - assets/fonts/OFL-OpenHuninn.txt
+    - assets/fonts/OFL-GenYoMin2TW.txt
+    - assets/fonts/OFL-GenRyuMin2TW.txt
+    - assets/fonts/OFL-GenWanMin2TW.txt
+    - assets/fonts/IPA-LXGWZhiSong.txt
+    - assets/fonts/OFL-SmileySans.txt
+    - assets/fonts/OFL-IBMPlexSerif.txt
+    - assets/fonts/OFL-PTSerif.txt
+    - assets/fonts/OFL-Spectral.txt
+    - assets/fonts/OFL-CrimsonPro.txt
+    - assets/fonts/OFL-Newsreader.txt
+    - assets/fonts/OFL-Alegreya.txt
+    - assets/fonts/OFL-GentiumBookPlus.txt
+    - assets/fonts/OFL-Bitter.txt
+    - assets/fonts/OFL-LibreBaskerville.txt
+    - assets/fonts/OFL-OpenSans.txt
+    - assets/fonts/OFL-PublicSans.txt
+    - assets/fonts/OFL-FiraSans.txt
+    - assets/fonts/OFL-IBMPlexSans.txt
     - assets/licenses/GPL-3.0.txt
     - assets/licenses/edge-tts.txt
     - assets/licenses/libmobi.txt
