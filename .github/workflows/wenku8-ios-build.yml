@@ -1,9 +1,13 @@
 name: Build Wenku8 Fork iOS IPA (unsigned)
 
 # 分叉「阅读」：mikufoxxx/Wenku8_Flutter 的分叉，iOS only，手动触发。
-# flutter build ios --release --no-codesign 编 .app，再手工打成 IPA（无签名，Sideloadly 装，免费 Apple ID，7 天重签）。
-# 注意：flutter build ipa --no-codesign 内部走 xcodebuild archive，archive 动作本身要求选定
-# Development Team + Provisioning Profile，--no-codesign 绕不开（首编 #1 因此失败）；编 .app 不走 archive，不需要 Team。
+# 直接调 xcodebuild 编 .app，再手工打成 IPA（无签名，Sideloadly 装，免费 Apple ID，7 天重签）。
+# 注意：flutter build ipa 和 flutter build ios 都会在调用 xcodebuild 前校验 Development Team
+# （首编 #1、#2 均因此失败，--no-codesign 绕不开）；直接 xcodebuild + CODE_SIGNING_ALLOWED=NO
+# 不走 archive、不校验 Team。参照考公 App 的 iOS 工作流（ios-build-live.yml，同法已成功几十次）。
+# 顺序：flutter pub get（生成 Flutter/Generated.xcconfig，Podfile 要求它存在）→ ios/ 下 pod install
+# （工程用 CocoaPods，pbxproj 有 Pods_Runner.framework；且有 Check Pods Manifest.lock 校验）→
+# xcodebuild → ditto 打 IPA。构建命令里不要再出现 flutter build ipa / flutter build ios。
 # 图标沿用文库8原图标（ios/Runner/Assets.xcassets/AppIcon.appiconset，仓库里自带），只改显示名。
 # Bundle ID：com.tamei.reader（主 App），显示名「阅读」。
 #
@@ -35,12 +39,21 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Install CocoaPods
+        # 必须在 flutter pub get 之后：Podfile 要读 Flutter/Generated.xcconfig 里的 FLUTTER_ROOT。
+        # 不装 Pods 的话，xcodebuild 里的 Check Pods Manifest.lock 校验会直接报错。
+        run: cd ios && pod install
+
       - name: Analyze (non-blocking)
         continue-on-error: true
         run: flutter analyze
 
       - name: Build unsigned app
-        run: flutter build ios --release --no-codesign
+        # 直接调 xcodebuild，绕过 flutter build 的 Development Team 校验（#1、#2 均栽在这里）。
+        # CODE_SIGNING_ALLOWED=NO 跳过签名；CONFIGURATION_BUILD_DIR 让 .app 落在 build/ios/iphoneos/，
+        # 与后面 Package / Locate 步骤的路径一致。
+        run: |
+          xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CONFIGURATION_BUILD_DIR="$PWD/build/ios/iphoneos"
 
       - name: Package unsigned IPA
         run: |
