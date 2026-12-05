@@ -43,6 +43,11 @@ class _BookSourceSearchPageState extends State<BookSourceSearchPage> {
   String _status = '输入书名或作者，在启用的书源里搜索。只出 EPUB / TXT。';
   final _downloading = <String>{};
   String _progress = '';
+  // 翻页：本次搜索的关键词、当前页、是否正在加载下一页、是否已到底。
+  String _keyword = '';
+  int _currentPage = 1;
+  bool _loadingMore = false;
+  bool _allLoaded = false;
 
   @override
   void dispose() {
@@ -60,6 +65,9 @@ class _BookSourceSearchPageState extends State<BookSourceSearchPage> {
       _searching = true;
       _status = '正在搜索…';
       _progress = '';
+      _keyword = keyword;
+      _currentPage = 1;
+      _allLoaded = false;
     });
     try {
       final sources = await BookSourceStore.instance.loadSources();
@@ -69,12 +77,61 @@ class _BookSourceSearchPageState extends State<BookSourceSearchPage> {
       setState(() {
         _groups = groups;
         _status = total == 0 ? '没有找到相关书籍，换个关键词试试。' : '找到 $total 本书。';
+        _allLoaded = total == 0;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() => _status = '搜索失败：$e');
     } finally {
       if (mounted) setState(() => _searching = false);
+    }
+  }
+
+  /// 加载更多：按源逐页追加，不重置已有结果；下一页没有任何新结果
+  /// 时记为已到底，不再显示加载按钮。
+  Future<void> _loadMore() async {
+    if (_loadingMore || _allLoaded || _keyword.isEmpty) return;
+    setState(() => _loadingMore = true);
+    try {
+      final sources = await BookSourceStore.instance.loadSources();
+      final nextPage = _currentPage + 1;
+      final fresh = await searchAll(sources, _keyword, page: nextPage);
+      if (!mounted) return;
+      var added = 0;
+      final merged = _groups.map((group) {
+        SourceSearchGroup? hit;
+        for (final g in fresh) {
+          if (g.source.id == group.source.id) {
+            hit = g;
+            break;
+          }
+        }
+        if (hit == null || hit.items.isEmpty) return group;
+        added += hit.items.length;
+        return SourceSearchGroup(
+          source: group.source,
+          items: [...group.items, ...hit.items],
+          error: group.error,
+        );
+      }).toList(growable: false);
+      // 之前没结果的源在下一页出了结果：按原顺序追加到末尾。
+      final known = _groups.map((g) => g.source.id).toSet();
+      final extra = fresh
+          .where((g) => g.items.isNotEmpty && !known.contains(g.source.id))
+          .toList(growable: false);
+      added += extra.fold<int>(0, (sum, g) => sum + g.items.length);
+      final total = merged.fold<int>(0, (sum, g) => sum + g.items.length) +
+          extra.fold<int>(0, (sum, g) => sum + g.items.length);
+      setState(() {
+        _groups = [...merged, ...extra];
+        _currentPage = nextPage;
+        _allLoaded = added == 0;
+        if (added > 0) _status = '找到 $total 本书。';
+      });
+    } catch (e) {
+      if (mounted) showNovelFeedback(context, '加载更多失败：$e');
+    } finally {
+      if (mounted) setState(() => _loadingMore = false);
     }
   }
 
@@ -308,6 +365,27 @@ class _BookSourceSearchPageState extends State<BookSourceSearchPage> {
                                 ),
                             ),
                         ],
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4, bottom: 8),
+                          child: Center(
+                            child: _allLoaded
+                                ? AppText(
+                                    '没有更多了',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
+                                    ),
+                                  )
+                                : GlassTextButton(
+                                    onPressed: _loadingMore ? null : _loadMore,
+                                    child: AppText(
+                                      _loadingMore ? '正在加载…' : '加载更多',
+                                    ),
+                                  ),
+                          ),
+                        ),
                       ],
                     ),
             ),

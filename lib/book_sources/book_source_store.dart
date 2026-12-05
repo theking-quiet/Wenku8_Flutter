@@ -150,6 +150,20 @@ class BookSourceStore {
     await _save();
   }
 
+  /// 批量启用 / 停用：一次改完、一次写盘（原版 enableSelection /
+  /// disableSelection 的思路）。
+  Future<void> setEnabledBatch(Iterable<String> ids, bool on) async {
+    await _ensureLoaded();
+    final idSet = ids.toSet();
+    for (final id in idSet) {
+      _enabled[id] = on;
+    }
+    for (final custom in _custom) {
+      if (idSet.contains(custom.id)) custom.enabled = on;
+    }
+    await _save();
+  }
+
   /// 删除一条源。按任务要求：界面只删自定义源；内置源删了会进
   /// deletedBuiltin（与 sources.js 的 deleteSource 一致），但本 App
   /// 的设置页不提供内置源的删除入口。

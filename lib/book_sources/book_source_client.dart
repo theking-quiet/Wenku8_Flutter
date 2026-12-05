@@ -317,6 +317,32 @@ buildRequest(
 
 /* ================= 搜索 / 详情 / 目录 / 正文 / 下载 ================= */
 
+/// 单站限流门：同一 host 最多同时在途 [maxPerHost] 路（原版
+/// concurrentRate 的思路）。searchSource 每次请求前取号、用完归还；
+/// Dart 单线程下计数增减是原子的，不会死锁。
+class _HostGate {
+  static const maxPerHost = 2;
+  final Map<String, int> _inFlight = {};
+
+  Future<void> acquire(String host) async {
+    while ((_inFlight[host] ?? 0) >= maxPerHost) {
+      await Future.delayed(const Duration(milliseconds: 50));
+    }
+    _inFlight[host] = (_inFlight[host] ?? 0) + 1;
+  }
+
+  void release(String host) {
+    final left = (_inFlight[host] ?? 1) - 1;
+    if (left <= 0) {
+      _inFlight.remove(host);
+    } else {
+      _inFlight[host] = left;
+    }
+  }
+}
+
+final _searchHostGate = _HostGate();
+
 SourceBook _extractSearchItem(
   BookSource source,
   Map<String, dynamic> rules,
@@ -332,7 +358,7 @@ SourceBook _extractSearchItem(
 
   final title = field('name');
   final author = field('author');
-  final intro = field('intro');
+  final intro = cleanIntroText(field('intro'));
   final kind = field('kind');
   final lastChapter = field('lastChapter');
   var bookUrl = field('bookUrl');
@@ -373,66 +399,180 @@ Future<List<SourceBook>> searchSource(
     page: page,
     headerJson: source.header,
   );
-  final res = await fetchPage(
-    req.url,
-    method: req.method,
-    headers: req.headers.isEmpty ? null : req.headers,
-    body: req.body,
-  );
-  final items = <SourceBook>[];
-  if (res.json != null) {
-    final rawItems = evalRuleList(
-      rules['bookList'] as String?,
-      RuleScope.json(json: res.json, text: res.text),
+  // 单源限流：同一站最多 2 路同时在途（原版 concurrentRate 的思路），
+  // 避免多个源同站时把一个站打爆；请求结束一定归还。
+  final host = Uri.tryParse(req.url)?.host ?? '';
+  await _searchHostGate.acquire(host);
+  try {
+    final res = await fetchPage(
+      req.url,
+      method: req.method,
+      headers: req.headers.isEmpty ? null : req.headers,
+      body: req.body,
     );
-    for (final raw in rawItems) {
-      items.add(_extractSearchItem(source, rules, raw, res.url));
-    }
-  } else {
-    final doc = parseHtml(res.text, res.url);
-    final elements = evalRuleList(
-      rules['bookList'] as String?,
-      RuleScope.html(doc: doc, el: null, text: res.text),
-    );
-    for (final el in elements) {
-      items.add(
-        _extractSearchItem(source, rules, el, res.url, doc: doc),
+    final items = <SourceBook>[];
+    if (res.json != null) {
+      final rawItems = evalRuleList(
+        rules['bookList'] as String?,
+        RuleScope.json(json: res.json, text: res.text),
       );
+      for (final raw in rawItems) {
+        items.add(_extractSearchItem(source, rules, raw, res.url));
+      }
+    } else {
+      final doc = parseHtml(res.text, res.url);
+      final elements = evalRuleList(
+        rules['bookList'] as String?,
+        RuleScope.html(doc: doc, el: null, text: res.text),
+      );
+      for (final el in elements) {
+        items.add(
+          _extractSearchItem(source, rules, el, res.url, doc: doc),
+        );
+      }
     }
+    return items.where((it) {
+      if (it.title.isEmpty || it.bookUrl.isEmpty) return false;
+      // 直接文件链接：只留 EPUB/TXT，其他格式不展示。
+      if (isUnsupportedFileUrl(it.bookUrl)) return false;
+      return true;
+    }).toList(growable: false);
+  } finally {
+    _searchHostGate.release(host);
   }
-  return items.where((it) {
-    if (it.title.isEmpty || it.bookUrl.isEmpty) return false;
-    // 直接文件链接：只留 EPUB/TXT，其他格式不展示。
-    if (isUnsupportedFileUrl(it.bookUrl)) return false;
-    return true;
-  }).toList(growable: false);
 }
 
+/// 搜索并发限流：最多 8 路同时在途（原版固定线程池的思路），
+/// 149 个源不再同时打出 149 个请求。page 从 1 开始，翻页时传下一页。
 Future<List<SourceSearchGroup>> searchAll(
   List<BookSource> sources,
   String keyword, {
   List<String>? sourceIds,
+  int page = 1,
 }) async {
   final enabled = sources.where(
     (s) => s.enabled && (sourceIds == null || sourceIds.contains(s.id)),
   ).toList(growable: false);
-  final groups = await Future.wait(
-    enabled.map((s) async {
+  const maxConcurrent = 8;
+  final groups = List<SourceSearchGroup?>.filled(enabled.length, null);
+  var next = 0;
+  Future<void> worker() async {
+    while (next < enabled.length) {
+      final i = next++;
+      final s = enabled[i];
       try {
-        final items = await searchSource(s, keyword, page: 1);
-        return SourceSearchGroup(source: s, items: items, error: '');
+        final items = await searchSource(s, keyword, page: page);
+        groups[i] = SourceSearchGroup(source: s, items: items, error: '');
       } catch (e) {
-        return SourceSearchGroup(
+        groups[i] = SourceSearchGroup(
           source: s,
           items: const [],
           error: e is FormatException ? e.message : e.toString(),
         );
       }
-    }),
-  );
-  final out = groups.toList(growable: false)
+    }
+  }
+
+  await Future.wait(List.generate(maxConcurrent, (_) => worker()));
+  final out = groups.whereType<SourceSearchGroup>().toList(growable: false)
     ..sort((a, b) => (b.source.weight).compareTo(a.source.weight));
   return out;
+}
+
+/* ================= 书源校验 ================= */
+
+/// 校验状态（原版 BookSourceCheckState 的四态）。
+enum SourceCheckState {
+  /// 尚未校验。
+  needsCheck,
+
+  /// 搜得到结果。
+  passed,
+
+  /// 站点不通、规则失效或搜不到结果。
+  failed,
+
+  /// 没有搜索地址或搜索规则，无法校验。
+  uncheckable,
+}
+
+/// 一条源的校验结果。只标记、不自动停用，由用户决定去留。
+class SourceCheckResult {
+  const SourceCheckResult({
+    required this.state,
+    this.respondMs,
+    this.error = '',
+  });
+
+  final SourceCheckState state;
+
+  /// 从发请求到拿到结果的耗时（毫秒），uncheckable 时为空。
+  final int? respondMs;
+
+  /// 失败原因（failed 时有值）。
+  final String error;
+}
+
+/// 探活一条源：按搜索规则实搜一次。先用中文常用字探，中英文站各一：
+/// 没结果再用英文常用词探一次，两次都空才算失败。没有搜索地址或
+/// 搜索规则的源直接记无法校验，不发请求。
+Future<SourceCheckResult> checkSource(BookSource source) async {
+  final rules = source.ruleSearch ?? {};
+  final hasBookList = rules['bookList'] is String &&
+      (rules['bookList'] as String).trim().isNotEmpty;
+  if (source.searchUrl.isEmpty || !hasBookList) {
+    return const SourceCheckResult(state: SourceCheckState.uncheckable);
+  }
+  final stopwatch = Stopwatch()..start();
+  try {
+    var items = await searchSource(source, '的');
+    if (items.isEmpty) items = await searchSource(source, 'the');
+    stopwatch.stop();
+    if (items.isEmpty) {
+      return SourceCheckResult(
+        state: SourceCheckState.failed,
+        respondMs: stopwatch.elapsedMilliseconds,
+        error: '搜不到结果',
+      );
+    }
+    return SourceCheckResult(
+      state: SourceCheckState.passed,
+      respondMs: stopwatch.elapsedMilliseconds,
+    );
+  } catch (e) {
+    stopwatch.stop();
+    return SourceCheckResult(
+      state: SourceCheckState.failed,
+      respondMs: stopwatch.elapsedMilliseconds,
+      error: e is FormatException ? e.message : e.toString(),
+    );
+  }
+}
+
+/// 批量校验：最多 4 路同时探，每完成一条就回调一次（界面逐条刷新进度）。
+/// 校验本身不改任何源的启用状态。
+Future<void> checkSources(
+  List<BookSource> sources, {
+  void Function(
+    int done,
+    int total,
+    BookSource source,
+    SourceCheckResult result,
+  )? onResult,
+}) async {
+  const maxConcurrent = 4;
+  var next = 0;
+  var done = 0;
+  Future<void> worker() async {
+    while (next < sources.length) {
+      final s = sources[next++];
+      final result = await checkSource(s);
+      done++;
+      onResult?.call(done, sources.length, s, result);
+    }
+  }
+
+  await Future.wait(List.generate(maxConcurrent, (_) => worker()));
 }
 
 Future<SourceBook> fetchBookInfo(BookSource source, SourceBook item) async {
@@ -496,7 +636,7 @@ Future<SourceBook> fetchBookInfo(BookSource source, SourceBook item) async {
 
   book.title = field(ruleStr('name'), book.title);
   book.author = field(ruleStr('author'), book.author);
-  book.intro = field(ruleStr('intro'), book.intro);
+  book.intro = cleanIntroText(field(ruleStr('intro'), book.intro));
   final cover = field(ruleStr('coverUrl'), '');
   if (cover.isNotEmpty) book.coverUrl = absUrl(res.url, cover);
   final tocUrl = field(ruleStr('tocUrl'), '');
@@ -788,6 +928,27 @@ String _decodeHtmlEntities(String input) {
     },
   );
   return text;
+}
+
+/// 简介清洗（原版 formatIntro 的思路）：去标签、解 HTML 实体、压空白。
+/// 与正文清洗共用同一套实体表（_decodeHtmlEntities），但简介是单段
+/// 显示（搜索卡片限两行、详情页一段），换行与多余空白都压成一个空格。
+String cleanIntroText(String input) {
+  var text = input.replaceAll(RegExp(r'\r\n?'), '\n');
+  text = text.replaceAll(RegExp(r'<br[^>]*>', caseSensitive: false), '\n');
+  text = text.replaceAll(
+    RegExp(
+      r'</?(p|div|li|tr|h[1-6]|blockquote|section|article)(\s[^>]*)?>',
+      caseSensitive: false,
+    ),
+    '\n',
+  );
+  text = text.replaceAll(RegExp(r'</?[a-zA-Z][^>]*>'), '');
+  text = _decodeHtmlEntities(text);
+  return text
+      .split(RegExp(r'\s+'))
+      .where((part) => part.isNotEmpty)
+      .join(' ');
 }
 
 Future<String> fetchChapterText(BookSource source, String chapterUrl) async {
