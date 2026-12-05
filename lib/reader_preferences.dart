@@ -36,6 +36,16 @@ enum ReaderMode {
   bool get paginated => this != scroll;
 }
 
+/// Where the chapter title and reading progress sit: above the article
+/// or below it. Bottom keeps the shipped behaviour.
+enum ReaderChapterPosition {
+  top('顶部'),
+  bottom('底部');
+
+  const ReaderChapterPosition(this.label);
+  final String label;
+}
+
 enum ReaderVerticalLatinOrientation {
   rotated('随文旋转'),
   upright('逐字直立');
@@ -136,6 +146,7 @@ class ReaderPreferences {
     this.pageSpeed = ReaderPageSpeed.normal,
     this.hideSystemStatus = false,
     this.showStatusInfo = true,
+    this.chapterPosition = ReaderChapterPosition.bottom,
     this.chapterEntrance = false,
     this.nightTextBrightness = .82,
     this.letterSpacing = .1,
@@ -167,6 +178,7 @@ class ReaderPreferences {
   final bool hideSystemStatus;
   final bool showStatusInfo;
   bool get showReaderStatus => hideSystemStatus && showStatusInfo;
+  final ReaderChapterPosition chapterPosition;
   final bool chapterEntrance;
 
   /// True when the paragraph settings match the "classic" preset exactly:
@@ -272,6 +284,7 @@ class ReaderPreferences {
     'pageSpeed': pageSpeed.name,
     'hideSystemStatus': hideSystemStatus,
     'showStatusInfo': showStatusInfo,
+    'chapterPosition': chapterPosition.name,
     'chapterEntrance': chapterEntrance,
     'nightTextBrightness': nightTextBrightness,
     'letterSpacing': letterSpacing,
@@ -362,6 +375,9 @@ class ReaderPreferences {
       edgeBrightness: json['edgeBrightness'] == true,
       hideSystemStatus: json['hideSystemStatus'] == true,
       showStatusInfo: json['showStatusInfo'] != false,
+      chapterPosition: ReaderChapterPosition.values.byName(
+        json['chapterPosition'] ?? 'bottom',
+      ),
       chapterEntrance: json['chapterEntrance'] == true,
       pageEffect: ReaderPageEffect.values.byName(
         json['pageEffect'] ?? 'staggered',
@@ -403,6 +419,7 @@ class ReaderPreferences {
     ReaderPageSpeed? pageSpeed,
     bool? hideSystemStatus,
     bool? showStatusInfo,
+    ReaderChapterPosition? chapterPosition,
     bool? chapterEntrance,
     double? nightTextBrightness,
     double? letterSpacing,
@@ -440,6 +457,7 @@ class ReaderPreferences {
     pageSpeed: pageSpeed ?? this.pageSpeed,
     hideSystemStatus: hideSystemStatus ?? this.hideSystemStatus,
     showStatusInfo: showStatusInfo ?? this.showStatusInfo,
+    chapterPosition: chapterPosition ?? this.chapterPosition,
     chapterEntrance: chapterEntrance ?? this.chapterEntrance,
     nightTextBrightness: nightTextBrightness ?? this.nightTextBrightness,
     letterSpacing: letterSpacing ?? this.letterSpacing,
@@ -487,6 +505,7 @@ class ReaderPreferences {
     pageSpeed: pageSpeed,
     hideSystemStatus: hideSystemStatus,
     showStatusInfo: showStatusInfo,
+    chapterPosition: chapterPosition,
     chapterEntrance: chapterEntrance,
     statusSideInset: statusSideInset,
     statusFontSize: statusFontSize,

@@ -1545,6 +1545,49 @@ class _ReaderPagedViewState extends State<ReaderPagedView>
             fontSize: widget.preferences.statusFontSize,
           )
         : EdgeInsets.zero;
+    // Local books put the chapter title and progress at the bottom unless
+    // the reader picks the top: then the bottom row moves up to the online
+    // layout (chapter title + page count below the status band).
+    final chapterOnTop =
+        widget.bookTitle != null &&
+        widget.preferences.chapterPosition == ReaderChapterPosition.top;
+    final chapterRow = Row(
+      key: key('reader-chapter-location'),
+      children: [
+        Expanded(
+          child: ReaderChapterTitle(
+            text: title,
+            key: key('reader-chapter-title'),
+            style: _chapterHeadingStyle(widget.style),
+            active: spread == _restingSpread,
+            chrome: widget.chrome,
+            showWithChrome: false,
+            reduceMotion: widget.reduceMotion,
+          ),
+        ),
+        if (widget.showPageCount) ...[
+          const SizedBox(width: 12),
+          IgnorePointer(
+            child: AppText(
+              count,
+              key: key(
+                'reader-page-count',
+                leaf: leaves - 1,
+              ),
+              maxLines: 1,
+              textAlign: TextAlign.end,
+              style: widget.style.copyWith(
+                fontSize: 11,
+                height: 1.3,
+                color: widget.style.color?.withValues(
+                  alpha: .55,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
     return IgnorePointer(
       ignoring: spread != _restingSpread,
       child: SelectionContainer.disabled(
@@ -1581,48 +1624,28 @@ class _ReaderPagedViewState extends State<ReaderPagedView>
                             showBattery: widget.preferences.hideSystemStatus,
                             ink: informationStyle.color,
                           )
-                        : Row(
-                            key: key('reader-chapter-location'),
-                            children: [
-                              Expanded(
-                                child: ReaderChapterTitle(
-                                  text: title,
-                                  key: key('reader-chapter-title'),
-                                  style: _chapterHeadingStyle(widget.style),
-                                  active: spread == _restingSpread,
-                                  chrome: widget.chrome,
-                                  showWithChrome: false,
-                                  reduceMotion: widget.reduceMotion,
-                                ),
-                              ),
-                              if (widget.showPageCount) ...[
-                                const SizedBox(width: 12),
-                                IgnorePointer(
-                                  child: AppText(
-                                    count,
-                                    key: key(
-                                      'reader-page-count',
-                                      leaf: leaves - 1,
-                                    ),
-                                    maxLines: 1,
-                                    textAlign: TextAlign.end,
-                                    style: widget.style.copyWith(
-                                      fontSize: 11,
-                                      height: 1.3,
-                                      color: widget.style.color?.withValues(
-                                        alpha: .55,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
+                        : chapterRow,
                     interactive: true,
                   ),
                 ),
               ),
-            if (widget.bookTitle != null)
+            if (chapterOnTop)
+              Positioned(
+                top: padding.top,
+                left: padding.left > statusInsets.left
+                    ? padding.left
+                    : statusInsets.left,
+                right: padding.right > statusInsets.right
+                    ? padding.right
+                    : statusInsets.right,
+                child: part(
+                  information(
+                    chapterRow,
+                    interactive: true,
+                  ),
+                ),
+              ),
+            if (widget.bookTitle != null && !chapterOnTop)
               Positioned(
                 left: padding.left,
                 right: padding.right,

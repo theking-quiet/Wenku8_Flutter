@@ -1805,7 +1805,7 @@ class _ReaderToolsState extends State<ReaderTools>
                 (v) => _preferences(prefs.copyWith(hideSystemStatus: v)),
               ),
               const AppText(
-                '章节名始终显示在底部。隐藏系统状态栏后，可单独选择是否显示阅读时间和电量。',
+                '章节与进度默认在底部，选顶部会移到上面。时间电量与章节进度分别设置，放在同一侧时自动分行。隐藏系统状态栏后，可单独选择是否显示阅读时间和电量。',
                 style: TextStyle(fontSize: 12, height: 1.6),
               ),
               FutureBuilder<bool>(
@@ -1839,6 +1839,18 @@ class _ReaderToolsState extends State<ReaderTools>
               ),
             ],
           ),
+        ),
+      if (category == 'screen')
+        ReaderChoicePicker<ReaderChapterPosition>(
+          name: 'reader-chapter-position',
+          label: '章节与进度位置',
+          value: prefs.chapterPosition,
+          options: {
+            for (final position in ReaderChapterPosition.values)
+              position: position.label,
+          },
+          onChanged: (position) =>
+              _preferences(prefs.copyWith(chapterPosition: position)),
         ),
       if (category == 'screen')
         AnimatedOptionSection(

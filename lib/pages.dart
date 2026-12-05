@@ -8638,7 +8638,12 @@ class _ReaderPageState extends State<ReaderPage>
     builder: (context) {
       if (_paginated) return const SizedBox.shrink();
       final preferences = _readerPreferences;
-      if (!footer && !preferences.showReaderStatus) {
+      final chapterOnTop =
+          preferences.chapterPosition == ReaderChapterPosition.top;
+      if (footer && chapterOnTop) {
+        return const SizedBox.shrink();
+      }
+      if (!footer && !preferences.showReaderStatus && !chapterOnTop) {
         return const SizedBox.shrink();
       }
       final safe = MediaQuery.viewPaddingOf(context);
@@ -8651,23 +8656,23 @@ class _ReaderPageState extends State<ReaderPage>
               fontSize: preferences.statusFontSize,
             )
           : EdgeInsets.zero;
-      return Positioned(
-        top: footer ? null : preferences.statusTopOffset,
-        bottom: footer ? safe.bottom + preferences.marginBottom : null,
-        left: safe.left,
-        right: safe.right,
-        height: footer
-            ? ReaderScrollLocation.extentOf(context)
-            : ReaderStatusFooter.heightFor(
-                context,
-                fontSize: preferences.statusFontSize,
-              ),
-        child: ReaderLocationLayer(
-          chrome: _chrome,
-          interactive: !footer,
-          child: RepaintBoundary(
-            child: !footer
-                ? Padding(
+      // When the chapter row moves to the top while the system status bar
+      // is visible, sit below the bar instead of under it. When the bar
+      // is hidden, the time row and the chapter row share the band and
+      // stack into two lines, as the shipped settings note describes.
+      final topOffset =
+          !footer && chapterOnTop && !preferences.hideSystemStatus
+          ? safe.top + preferences.statusTopOffset
+          : preferences.statusTopOffset;
+      // The top row: time and battery as shipped, or the chapter title
+      // and progress moved up from the footer, stacked under the time
+      // row when both are on top.
+      final topChild = chapterOnTop
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (preferences.showReaderStatus)
+                  Padding(
                     padding: EdgeInsets.only(
                       left: math.max(
                         preferences.leftMargin,
@@ -8685,7 +8690,117 @@ class _ReaderPageState extends State<ReaderPage>
                       ink: preferences.controlForeground(dark),
                       showBattery: true,
                     ),
-                  )
+                  ),
+                ReaderScrollLocation(
+                  key: ValueKey(
+                    'reader-scroll-location-$_contentGeneration',
+                  ),
+                  controller: _scroll,
+                  title: readerInformationTitle(
+                    chapter.title,
+                    _sourceBook.directoryIndexFor(_chapter) + 1,
+                  ),
+                  bookTitle: null,
+                  footer: false,
+                  showClock: false,
+                  showBattery: preferences.hideSystemStatus,
+                  statusFontSize: preferences.statusFontSize,
+                  statusBand: false,
+                  transparentPaper: preferences.backgroundImage != null,
+                  chrome: _chrome,
+                  reduceMotion: widget.state.reduceMotion,
+                  sourceFraction: _scrollSourceFraction,
+                  onFractionChanged: (value) {
+                    if (generation == _contentGeneration &&
+                        chapterIndex == _chapter) {
+                      _reportChromeSourceProgress(value);
+                    }
+                  },
+                  sourceTitle: _authoredDirectory
+                      ? (offset) {
+                          final anchor = _paragraphRegistry.capture(
+                            offset + _readingInset,
+                            clampToLast: true,
+                          );
+                          if (anchor == null) return null;
+                          final textOffset =
+                              _paragraphRegistry.captureTextOffset(
+                                    anchor.index,
+                                    offset + _readingInset,
+                                  ) ??
+                                  0;
+                          return readerInformationTitle(
+                            _sourceBook.readingTitleFor(
+                              _chapter,
+                              paragraph: anchor.index,
+                              offset: textOffset,
+                            ),
+                            _sourceBook.directoryIndexFor(
+                                  _chapter,
+                                  paragraph: anchor.index,
+                                  offset: textOffset,
+                                ) +
+                                1,
+                          );
+                        }
+                      : null,
+                  margin: EdgeInsets.only(
+                    left: math.max(
+                      preferences.leftMargin,
+                      statusInsets.left - safe.left,
+                    ),
+                    right: math.max(
+                      preferences.rightMargin,
+                      statusInsets.right - safe.right,
+                    ),
+                  ),
+                  ink: preferences.controlForeground(dark),
+                  paper: preferences.background(dark),
+                ),
+              ],
+            )
+          : Padding(
+              padding: EdgeInsets.only(
+                left: math.max(
+                  preferences.leftMargin,
+                  statusInsets.left - safe.left,
+                ),
+                right: math.max(
+                  preferences.rightMargin,
+                  statusInsets.right - safe.right,
+                ),
+              ),
+              child: ReaderStatusFooter(
+                compact: true,
+                statusBand: true,
+                fontSize: preferences.statusFontSize,
+                ink: preferences.controlForeground(dark),
+                showBattery: true,
+              ),
+            );
+      return Positioned(
+        top: footer ? null : topOffset,
+        bottom: footer ? safe.bottom + preferences.marginBottom : null,
+        left: safe.left,
+        right: safe.right,
+        height: footer
+            ? ReaderScrollLocation.extentOf(context)
+            : chapterOnTop && preferences.showReaderStatus
+            ? ReaderStatusFooter.heightFor(
+                    context,
+                    fontSize: preferences.statusFontSize,
+                  ) +
+                  ReaderScrollLocation.extentOf(context)
+            : ReaderStatusFooter.heightFor(
+                context,
+                fontSize: preferences.statusFontSize,
+              ),
+        child: ReaderLocationLayer(
+          chrome: _chrome,
+          interactive: !footer,
+          child: RepaintBoundary(
+            child: !footer
+                ? topChild
                 : ReaderScrollLocation(
                     key: ValueKey(
                       'reader-scroll-${footer ? 'footer' : 'location'}-$_contentGeneration',
