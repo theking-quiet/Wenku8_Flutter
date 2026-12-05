@@ -3,6 +3,7 @@ import 'dart:io';
 import 'catalog.dart';
 import 'local_import_options.dart';
 import 'local_text_rules.dart';
+import 'reader_rich_content.dart';
 
 final localTextChapterPattern = RegExp(
   defaultLocalChapterRule,
@@ -172,6 +173,11 @@ indexTextChapters(
   final chapters = <NovelChapter>[];
   final ranges = <List<int>>[];
   final paragraphs = <String>[];
+  // Per-paragraph marks for the copied-import path only (save != null):
+  // scene separators become rule+ornament, card runs become card:true.
+  // Linked mode (save == null) keeps plain text; there is no stored body
+  // for marks to live in.
+  final formats = <int, ReaderRichParagraph>{};
   var length = 0, volume = '', volumeId = 0, part = 0;
   var rangeStart = 0, rangeEnd = 0;
   var hasTitle = false;
@@ -197,10 +203,30 @@ indexTextChapters(
       ),
     );
     ranges.add([rangeStart, rangeEnd]);
-    save?.call(chapters.length, paragraphs.join('\n\n'));
+    if (save != null) {
+      // Card runs (e.g. 前言/编者按/附记 blocks) are marked after the
+      // whole chapter is known, merging with any rule/ornament flags.
+      for (final run in localTextCardRuns(paragraphs)) {
+        for (var i = run.start; i <= run.end; i++) {
+          final existing = formats[i];
+          formats[i] = ReaderRichParagraph(
+            rule: existing?.rule ?? false,
+            ornament: existing?.ornament ?? false,
+            card: true,
+          );
+        }
+      }
+      save(
+        chapters.length,
+        formats.isEmpty
+            ? paragraphs.join('\n\n')
+            : ReaderRichBody(paragraphs, formats: formats).encode(),
+      );
+    }
     part++;
     length = 0;
     paragraphs.clear();
+    formats.clear();
   }
 
   await for (final line in _classified(chunks, options)) {
@@ -220,7 +246,13 @@ indexTextChapters(
     } else {
       if (length == 0) rangeStart = line.start;
       rangeEnd = line.end;
-      if (save != null) paragraphs.add(value);
+      if (save != null) {
+        if (isLocalTextSceneSeparator(value)) {
+          formats[paragraphs.length] =
+              const ReaderRichParagraph(rule: true, ornament: true);
+        }
+        paragraphs.add(value);
+      }
       length += value.length + 2;
       if (length >= 100000) flush();
     }

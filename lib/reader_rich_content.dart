@@ -225,6 +225,29 @@ class _ReaderRubyParts {
       ReaderRichParagraph._rubyPart(ruby, start, end, letters);
 }
 
+/// Duokan-style heading levels, converged toward body text instead of the
+/// browser defaults: h1 1.15em, h2 1.1em, h3 1.05em. Headings are told apart
+/// by a theme secondary colour and 2-2.5em of space after them, never by a
+/// large size or a hard-coded hue.
+const readerHeadingFontScales = {1: 1.15, 2: 1.1, 3: 1.05};
+
+/// Space kept after a heading, in em. The pagination gap takes the maximum of
+/// the previous paragraph's `after` list, so this never stacks with a
+/// publisher margin of the same paragraph.
+const readerHeadingAfterSpacing = {1: '2.5em', 2: '2em', 3: '2em'};
+
+/// A Duokan system panel / letter / quote is set at 0.9em with a tightened
+/// 1.2 line height and no first-line indent. The card background itself is
+/// painted by the reader surface; this model only carries the flag and the
+/// text metrics, so pagination measures exactly what is painted.
+const readerCardFontScale = 0.9;
+const readerCardLineHeight = 1.2;
+
+/// A figure caption is set at 0.9em in the theme secondary colour, with 15%
+/// of the column kept clear on each side by the reader surface.
+const readerCaptionFontScale = 0.9;
+const readerCaptionSideInsetFraction = 0.15;
+
 class ReaderRichParagraph {
   const ReaderRichParagraph({
     this.alignment = '',
@@ -238,6 +261,10 @@ class ReaderRichParagraph {
     this.spacing = const ReaderBlockSpacing(),
     this.language = '',
     this.opacity = 1,
+    this.heading = 0,
+    this.card = false,
+    this.caption = false,
+    this.ornament = false,
   });
   final String alignment, writing;
   final bool rule;
@@ -248,6 +275,16 @@ class ReaderRichParagraph {
   final ReaderBlockSpacing spacing;
   final String language;
   final double opacity;
+  /// 0 for ordinary prose, otherwise the source heading level (1-3).
+  final int heading;
+  /// A blockquote or a publisher panel container (system panel, letter,
+  /// setting box): rendered as a card, never as running prose.
+  final bool card;
+  /// A figure caption (`figcaption`).
+  final bool caption;
+  /// A rule paragraph rendered as a centred ornament (`— ✦ —`) instead of
+  /// the plain thin line used for `<hr>`.
+  final bool ornament;
   ReaderRichParagraph withReferences(List<ReaderNoteReference> value) =>
       ReaderRichParagraph(
         alignment: alignment,
@@ -261,6 +298,10 @@ class ReaderRichParagraph {
         spacing: spacing,
         language: language,
         opacity: opacity,
+        heading: heading,
+        card: card,
+        caption: caption,
+        ornament: ornament,
       );
   ReaderRichParagraph withBreaks({bool before = false, bool after = false}) =>
       ReaderRichParagraph(
@@ -275,6 +316,10 @@ class ReaderRichParagraph {
         spacing: spacing,
         language: language,
         opacity: opacity,
+        heading: heading,
+        card: card,
+        caption: caption,
+        ornament: ornament,
       );
   ReaderRichParagraph withSpacing(ReaderBlockSpacing value) =>
       ReaderRichParagraph(
@@ -289,6 +334,10 @@ class ReaderRichParagraph {
         spacing: spacing.merge(value),
         language: language,
         opacity: opacity,
+        heading: heading,
+        card: card,
+        caption: caption,
+        ornament: ornament,
       );
   ReaderRichParagraph replaceSpacing(ReaderBlockSpacing value) =>
       ReaderRichParagraph(
@@ -303,6 +352,10 @@ class ReaderRichParagraph {
         spacing: value,
         language: language,
         opacity: opacity,
+        heading: heading,
+        card: card,
+        caption: caption,
+        ornament: ornament,
       );
   ReaderRichParagraph withPublisherLanguage(ReaderRichParagraph value) =>
       ReaderRichParagraph(
@@ -317,6 +370,10 @@ class ReaderRichParagraph {
         spacing: spacing,
         language: value.language,
         opacity: value.opacity,
+        heading: heading,
+        card: card,
+        caption: caption,
+        ornament: ornament,
       );
   ReaderRichParagraph get withoutSpacing =>
       spacing.empty ? this : replaceSpacing(const ReaderBlockSpacing());
@@ -336,6 +393,9 @@ class ReaderRichParagraph {
     overrideGap: overrideGap,
   );
   bool get allowsIndent =>
+      heading == 0 &&
+      !card &&
+      !caption &&
       !const {'center', 'right', 'end'}.contains(alignment);
   bool get empty =>
       alignment.isEmpty &&
@@ -348,7 +408,11 @@ class ReaderRichParagraph {
       !breakAfter &&
       spacing.empty &&
       language.isEmpty &&
-      opacity == 1;
+      opacity == 1 &&
+      heading == 0 &&
+      !card &&
+      !caption &&
+      !ornament;
   int emphasisAt(int offset) {
     var mask = 0;
     for (final run in emphasis) {
@@ -393,12 +457,52 @@ class ReaderRichParagraph {
     'justify' => TextAlign.justify,
     _ => fallback,
   };
-  TextStyle textStyle(TextStyle original) {
-    final ink = opacity == 1 || original.color == null
-        ? original
-        : original.copyWith(
-            color: original.color!.withValues(
-              alpha: original.color!.a * opacity,
+  /// The style actually painted and measured, shared by paint and
+  /// pagination: both call this, so a heading never measures at body size.
+  /// `secondaryColor` is the theme secondary colour (onSurfaceVariant); when
+  /// the caller cannot supply one, headings and captions fall back to the
+  /// body ink dimmed to 72%, which reads as secondary in either theme
+  /// without ever hard-coding a hue. `headingFontFamily` is the separate
+  /// heading typeface (see reader_font_roles.dart); null keeps the body face.
+  TextStyle textStyle(
+    TextStyle original, {
+    Color? secondaryColor,
+    String? headingFontFamily,
+    List<String>? headingFontFamilyFallback,
+  }) {
+    var styled = original;
+    final secondary =
+        secondaryColor ?? original.color?.withValues(alpha: .72);
+    if (heading > 0) {
+      final scale = readerHeadingFontScales[heading] ?? 1.0;
+      styled = styled.copyWith(
+        fontSize: (styled.fontSize ?? 19) * scale,
+        // A volume heading sits lower on its page; the book gives h1 a 1.6
+        // line height while h2/h3 keep the body leading.
+        height: heading == 1 ? 1.6 : styled.height,
+        color: secondary ?? styled.color,
+        fontFamily: headingFontFamily ?? styled.fontFamily,
+        fontFamilyFallback:
+            headingFontFamilyFallback ?? styled.fontFamilyFallback,
+      );
+    }
+    if (card) {
+      styled = styled.copyWith(
+        fontSize: (styled.fontSize ?? 19) * readerCardFontScale,
+        height: readerCardLineHeight,
+      );
+    }
+    if (caption) {
+      styled = styled.copyWith(
+        fontSize: (styled.fontSize ?? 19) * readerCaptionFontScale,
+        color: secondary ?? styled.color,
+      );
+    }
+    final ink = opacity == 1 || styled.color == null
+        ? styled
+        : styled.copyWith(
+            color: styled.color!.withValues(
+              alpha: styled.color!.a * opacity,
             ),
           );
     return ruby.isEmpty
@@ -406,7 +510,7 @@ class ReaderRichParagraph {
         : ink.copyWith(
             // CJK fonts can have taller ink than their nominal font size. Ruby
             // needs real leading above the base, shared by paint and pagination.
-            height: (original.height ?? 1.72) < 2.5 ? 2.5 : original.height,
+            height: (ink.height ?? 1.72) < 2.5 ? 2.5 : ink.height,
             leadingDistribution: TextLeadingDistribution.proportional,
           );
   }
@@ -417,6 +521,10 @@ class ReaderRichParagraph {
     if (alignment.isNotEmpty) 'align': alignment,
     if (writing.isNotEmpty) 'writing': writing,
     if (rule) 'rule': true,
+    if (heading > 0) 'h': heading,
+    if (card) 'card': true,
+    if (caption) 'caption': true,
+    if (ornament) 'ornament': true,
     if (breakBefore) 'breakBefore': true,
     if (breakAfter) 'breakAfter': true,
     if (!spacing.empty) 'spacing': spacing.toJson(),
@@ -432,6 +540,10 @@ class ReaderRichParagraph {
     language: language,
     opacity: opacity,
     rule: rule,
+    heading: heading,
+    card: card,
+    caption: caption,
+    ornament: ornament,
     breakBefore: breakBefore && start == 0,
     breakAfter: breakAfter,
     spacing: ReaderBlockSpacing(
@@ -511,6 +623,12 @@ class ReaderRichParagraph {
           ? (value['opacity'] as num).toDouble()
           : 1,
       rule: value['rule'] == true,
+      heading: value['h'] is int && value['h'] >= 1 && value['h'] <= 3
+          ? value['h'] as int
+          : 0,
+      card: value['card'] == true,
+      caption: value['caption'] == true,
+      ornament: value['ornament'] == true,
       breakBefore: value['breakBefore'] == true,
       breakAfter: value['breakAfter'] == true,
       spacing: ReaderBlockSpacing.fromJson(value['spacing']),
@@ -543,6 +661,32 @@ class ReaderRichParagraph {
   }
 }
 
+/// A book-supplied full-bleed page background (volume title, introduction,
+/// back cover, song page). `image` is the already-resolved local URL of the
+/// book's background art, empty when the page only sets a colour; `color` is
+/// the ARGB fallback the book pairs with the art, 0 when none was given.
+/// The reader paints this instead of the user's paper on that chapter only.
+class ReaderFullBleedBackground {
+  const ReaderFullBleedBackground({this.image = '', this.color = 0});
+  final String image;
+  final int color;
+  bool get isEmpty => image.isEmpty && color == 0;
+  Map<String, Object> toJson() => {
+    if (image.isNotEmpty) 'image': image,
+    if (color != 0) 'color': color,
+  };
+  factory ReaderFullBleedBackground.fromJson(Object? value) {
+    if (value is! Map) return const ReaderFullBleedBackground();
+    final image = value['image'];
+    final color = value['color'];
+    return ReaderFullBleedBackground(
+      image: image is String && image.length <= 4096 ? image : '',
+      color:
+          color is int && color >= 0 && color <= 0xFFFFFFFF ? color : 0,
+    );
+  }
+}
+
 /// Optional local EPUB metadata. Body coordinates are always plain UTF-16 text;
 /// annotations never become copied text, speech, or an extra paragraph.
 class ReaderRichBody {
@@ -552,6 +696,7 @@ class ReaderRichBody {
     this.notes = const {},
     this.revision = '',
     this.coordinateMap,
+    this.fullBleed,
   });
   static const prefix = '<!--reader-rich-v1:';
   final List<String> paragraphs;
@@ -559,13 +704,15 @@ class ReaderRichBody {
   final Map<String, String> notes;
   final String revision;
   final ReaderCoordinateMap? coordinateMap;
+  final ReaderFullBleedBackground? fullBleed;
   String encode() {
     if (paragraphs.isEmpty) return '';
     final body = paragraphs.join('\n\n');
     if (formats.isEmpty &&
         notes.isEmpty &&
         revision.isEmpty &&
-        coordinateMap == null) {
+        coordinateMap == null &&
+        (fullBleed == null || fullBleed!.isEmpty)) {
       return body;
     }
     final meta = jsonEncode({
@@ -574,6 +721,8 @@ class ReaderRichBody {
       'notes': notes,
       if (revision.isNotEmpty) 'revision': revision,
       if (coordinateMap != null) 'coordinates': coordinateMap!.toJson(),
+      if (fullBleed != null && !fullBleed!.isEmpty)
+        'fullBleed': fullBleed!.toJson(),
     });
     return '$body\n\n$prefix${base64Url.encode(utf8.encode(meta))}-->';
   }
@@ -585,6 +734,7 @@ class ReaderRichBody {
         notes = <String, String>{};
     var revision = '';
     ReaderCoordinateMap? coordinates;
+    ReaderFullBleedBackground? fullBleed;
     for (final part in source.split('\n\n')) {
       if (!part.startsWith(prefix) || !part.endsWith('-->')) {
         paragraphs.add(part);
@@ -613,6 +763,10 @@ class ReaderRichBody {
           paragraphs.join('\n\n').length,
         );
       }
+      if (value['fullBleed'] != null) {
+        final bleed = ReaderFullBleedBackground.fromJson(value['fullBleed']);
+        if (!bleed.isEmpty) fullBleed = bleed;
+      }
       for (final e in (value['blocks'] as Map).entries) {
         final index = int.tryParse('${e.key}');
         if (index != null &&
@@ -637,6 +791,7 @@ class ReaderRichBody {
       notes: notes,
       revision: revision,
       coordinateMap: coordinates,
+      fullBleed: fullBleed,
     );
   }
 }

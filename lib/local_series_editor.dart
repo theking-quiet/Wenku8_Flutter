@@ -13,7 +13,6 @@ import 'local_books.dart';
 import 'local_book_series.dart';
 import 'local_book_edit_widgets.dart';
 import 'local_series_actions.dart';
-import 'listening/widgets.dart';
 
 class LocalSeriesEditResult {
   const LocalSeriesEditResult({this.bookId, this.dissolved = false});
@@ -143,14 +142,6 @@ class _LocalSeriesEditorState extends State<LocalSeriesEditor> {
     }
   }
 
-  Future<void> _stopReading() async {
-    final listening = ListeningScope.maybeOf(context);
-    final id = listening?.snapshot.value.novel?.id;
-    if (id != null && (id == _series?.id || _order.contains(id))) {
-      await listening!.stop();
-    }
-  }
-
   Future<void> _save() async {
     if (_busy) return;
     if (_series != null && _order.length < 2) {
@@ -171,7 +162,6 @@ class _LocalSeriesEditorState extends State<LocalSeriesEditor> {
       _error = null;
     });
     try {
-      await _stopReading();
       final volumes = [
         for (final id in _order) (bookId: id, title: _label(id)),
       ];
@@ -231,7 +221,6 @@ class _LocalSeriesEditorState extends State<LocalSeriesEditor> {
       _error = null;
     });
     try {
-      await _stopReading();
       await dissolveLocalSeries(
         books: widget.books,
         library: widget.library,

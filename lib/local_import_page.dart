@@ -6,7 +6,7 @@ import 'glass_choices.dart';
 import 'library_state.dart';
 import 'local_import_settings_page.dart';
 
-/// One entry point for existing local pickers, folder scanning and cloud sources.
+/// One entry point for existing local pickers and folder scanning.
 class LocalImportPage extends StatefulWidget {
   const LocalImportPage({
     super.key,
@@ -17,16 +17,13 @@ class LocalImportPage extends StatefulWidget {
     required this.failure,
     required this.onScan,
     required this.onManual,
-    required this.onCloud,
-    required this.onSyncSettings,
   });
   final LibraryState library;
   final Listenable changes;
   final bool Function() isBusy;
   final (int, int)? Function() progress;
   final String? Function() failure;
-  final Future<void> Function(BuildContext) onScan, onManual, onCloud;
-  final Future<void> Function(BuildContext) onSyncSettings;
+  final Future<void> Function(BuildContext) onScan, onManual;
 
   @override
   State<LocalImportPage> createState() => _LocalImportPageState();
@@ -66,11 +63,6 @@ class _LocalImportPageState extends State<LocalImportPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           GlassMenuItem(
-            key: const ValueKey('local-sync-settings'),
-            label: '跨设备同步设置',
-            onPressed: () => Navigator.pop(menu, 'sync'),
-          ),
-          GlassMenuItem(
             key: const ValueKey('local-import-settings'),
             order: 1,
             label: '导入与目录设置',
@@ -81,8 +73,6 @@ class _LocalImportPageState extends State<LocalImportPage> {
     );
     if (!mounted) return;
     switch (action) {
-      case 'sync':
-        await widget.onSyncSettings(context);
       case 'import':
         final saved = await pushNovelPage<bool>(
           context,
@@ -231,14 +221,6 @@ class _LocalImportPageState extends State<LocalImportPage> {
                       icon: CupertinoIcons.arrow_down_doc,
                       enabled: !busy,
                       onPressed: widget.onManual,
-                    ),
-                    _entry(
-                      id: 'cloud',
-                      title: '从网盘、NAS、S3 同步',
-                      detail: '连接已有云端来源；原书下载到本机，不改动云端文件。',
-                      icon: CupertinoIcons.cloud,
-                      enabled: !busy,
-                      onPressed: widget.onCloud,
                     ),
                     if (widget.isBusy()) ...[
                       const SizedBox(height: 12),

@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'app_interactions.dart';
 import 'app_ui.dart';
 import 'app_search_field.dart';
@@ -14,9 +13,7 @@ import 'book_shelf_content_preferences.dart';
 import 'book_grid_density.dart';
 import 'book_categories.dart';
 import 'book_documents.dart';
-import 'book_sync.dart';
 import 'catalog.dart';
-import 'cloud_sources.dart';
 import 'dock_layout.dart';
 import 'glass_choices.dart';
 import 'library_state.dart';
@@ -30,8 +27,6 @@ import 'local_book_removal.dart';
 import 'local_book_batch_page.dart';
 import 'pages.dart' show NovelRow;
 import 'ui_notifiers.dart';
-
-export 'cloud_book_sync_panel.dart' show CloudBookSyncPanel;
 
 // A single-factor profile baseline; ordinary builds retain the toolbar paint.
 Widget _localToolbarPaint(Widget child) =>
@@ -108,7 +103,6 @@ class LocalLibraryPage extends StatefulWidget {
     this.compactMainPageControls = false,
     this.controller,
     this.documents,
-    this.cloudSettings,
     this.onSearch,
   });
   final LocalBookStore books;
@@ -119,7 +113,6 @@ class LocalLibraryPage extends StatefulWidget {
   final bool compactMainPageControls;
   final LocalLibraryController? controller;
   final BookDocuments? documents;
-  final CloudSourceSettings? cloudSettings;
   final VoidCallback? onSearch;
   Widget buildHeader(BuildContext context) =>
       _localLibraryHeader(context, controller, back: showHeader);
@@ -132,17 +125,14 @@ class _LocalLibraryPageState extends State<LocalLibraryPage>
     with WidgetsBindingObserver {
   late final _documents = widget.documents ?? BookDocuments();
   late final _controller = widget.controller ?? LocalLibraryController();
-  late final _cloudSources = widget.cloudSettings ?? CloudSourceSettings();
   late final _importer = LocalBookImporter(
     books: widget.books,
     library: widget.state,
     documents: _documents,
-    cloudSettings: _cloudSources,
   );
   final _search = TextEditingController();
   final _searchFocus = FocusNode(debugLabel: 'local-library-search');
   bool _searchOpen = false;
-  BookSync? _sync;
   LocalLibraryPreferences? _organization;
   final _gridViewport = ValueNotifier<BookGridViewport?>(null);
   String? _error;
@@ -357,7 +347,6 @@ class _LocalLibraryPageState extends State<LocalLibraryPage>
     _searchFocus.unfocus();
     await _importer.showMenu(
       anchor,
-      sync: _sync,
       onBatch: () => openLocalBookBatch(
         context,
         books: widget.books,
@@ -382,29 +371,18 @@ class _LocalLibraryPageState extends State<LocalLibraryPage>
 
   Future<void> _load() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
       if (!mounted) return;
       final organization = widget.state.organization;
       if (_organization != organization) {
         _organization?.removeListener(_invalidateBooks);
         organization.addListener(_invalidateBooks);
       }
-      final sync = BookSync(
-        books: widget.books,
-        state: widget.state,
-        preferences: prefs,
-        documents: _documents,
-        organization: organization,
-        cloudSources: _cloudSources,
-      );
       setState(() {
         _invalidateBooks();
         _organization = organization;
         _viewChanges = Listenable.merge([_bookChanges, organization]);
-        _sync = sync;
       });
       _controller.changed();
-      await Future.wait([sync.load(), _cloudSources.load()]);
     } catch (_) {
       if (mounted) setState(() => _error = '本地书库设置读取失败，请重试');
     }
@@ -789,12 +767,10 @@ class _LocalLibraryPageState extends State<LocalLibraryPage>
       ..search = null
       ..refresh = null;
     if (widget.controller == null) _controller.dispose();
-    _sync?.dispose();
     _importer.removeListener(_importChanged);
     _importer.dispose();
     _bookChanges.removeListener(_invalidateBooks);
     _organization?.removeListener(_invalidateBooks);
-    if (widget.cloudSettings == null) _cloudSources.dispose();
     _search.dispose();
     _gridViewport.dispose();
     _searchFocus.dispose();

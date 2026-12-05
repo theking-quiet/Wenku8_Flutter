@@ -8,6 +8,18 @@ import 'library_state.dart';
 import 'reader_preferences.dart';
 import 'app_palette.dart';
 
+/// Ink for a full-bleed book page: the book art replaces the paper, so the
+/// reader still only overrides the text colour, never the background. Pick
+/// the light or dark ink by the art's own brightness; the caller passes the
+/// theme inks (usually the reader foreground and the paper colour).
+Color readerFullBleedInk(
+  Color background, {
+  required Color lightInk,
+  required Color darkInk,
+}) => ThemeData.estimateBrightnessForColor(background) == Brightness.dark
+    ? lightInk
+    : darkInk;
+
 ThemeData readerTheme(
   ThemeData app,
   ReaderPreferences preferences, {

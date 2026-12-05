@@ -9,6 +9,10 @@ void registerAppLicenses() {
     yield LicenseEntryWithLineBreaks(const [
       'Wenku8 Flutter · 公开源码',
     ], await rootBundle.loadString('assets/licenses/GPL-3.0.txt'));
+    yield const LicenseEntryWithLineBreaks(
+      ['阅读 · 分叉自 mikufoxxx/Wenku8_Flutter（GPL-3.0）'],
+      '本应用基于 mikufoxxx/Wenku8_Flutter（https://github.com/mikufoxxx/Wenku8_Flutter）分叉，按 GPL-3.0 发布。局域网续读与自定义语音接口已随分叉移除；新增书源与多看 EPUB 排版适配。',
+    );
     yield LicenseEntryWithLineBreaks(const [
       'Source Han Serif CN / TW · Adobe',
     ], await rootBundle.loadString('assets/fonts/OFL-SourceHanSerif.txt'));

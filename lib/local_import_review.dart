@@ -9,7 +9,6 @@ import 'local_import_batch.dart';
 import 'local_library_preferences.dart';
 import 'local_series_actions.dart';
 import 'local_series_editor.dart';
-import 'listening/widgets.dart';
 
 class LocalImportReview extends StatefulWidget {
   const LocalImportReview({
@@ -58,19 +57,12 @@ class _LocalImportReviewState extends State<LocalImportReview> {
 
   Future<void> _merge() async {
     if (_busy) return;
-    final listening = ListeningScope.maybeOf(context);
     setState(() => _busy = true);
     LocalLibraryPreferences? prefs;
     try {
       prefs = widget.library.organization;
       for (final group in _groups.where((g) => _selected.contains(g.seed))) {
         try {
-          final playing = listening?.snapshot.value.novel?.id;
-          if (playing != null &&
-              (playing == group.targetId ||
-                  group.volumes.any((v) => v.bookId == playing))) {
-            await listening?.stop();
-          }
           // Adopt an already-created target on retry if a record write failed
           // after the durable series file was saved.
           final book = await saveLocalSeries(

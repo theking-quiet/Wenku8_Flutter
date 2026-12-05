@@ -239,20 +239,6 @@ class BookDocuments {
           );
   }
 
-  /// Copies the chosen dictionary files into controlled temporary storage.
-  /// The dictionary repository must commit its own copies, then release these
-  /// selections; no external URI grant is retained as a dictionary location.
-  /// Hosts accept at most 64 files and stream no more than 512 MiB per file.
-  Future<List<BookDocumentSelection>> pickDictionaryFiles() async {
-    final values = await channel.invokeListMethod<dynamic>(
-      'pickDictionaryFiles',
-    );
-    return [
-      for (final value in values ?? const [])
-        BookDocumentSelection.fromMap(value as Map<dynamic, dynamic>),
-    ];
-  }
-
   Future<BookScanFolder?> scanFolderInfo() async {
     final value = await channel.invokeMapMethod<String, dynamic>(
       'scanFolderInfo',

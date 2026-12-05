@@ -18,7 +18,6 @@ import 'font_settings_page.dart';
 import 'glass_choices.dart';
 import 'setting_menu.dart';
 import 'book_documents.dart';
-import 'local_books.dart' show isLocalBook;
 import 'reader_languages.dart';
 import 'bookmark_categories.dart';
 import 'feature_pages.dart' show confirmNovelAction;
@@ -61,10 +60,6 @@ class ReaderOpenIllustrations extends ReaderToolAction {
 
 class ReaderOpenHandoff extends ReaderToolAction {
   const ReaderOpenHandoff();
-}
-
-class ReaderOpenListening extends ReaderToolAction {
-  const ReaderOpenListening();
 }
 
 /// The chapter drawer owns scrubbing and text navigation; settings only owns
@@ -317,7 +312,7 @@ class _ReaderChapterProgressState extends State<ReaderChapterProgress> {
 
 /// A bounded settings sheet. Typography drafts preview the article while
 /// preferences are committed once, when the gesture ends.
-enum ReaderToolsScope { all, appearance, listening, operations, bookmarks }
+enum ReaderToolsScope { all, appearance, operations, bookmarks }
 
 class ReaderTools extends StatefulWidget {
   const ReaderTools({
@@ -335,7 +330,6 @@ class ReaderTools extends StatefulWidget {
     this.onPreviewChanged,
     this.onPreferencesChanged,
     this.onIllustrations,
-    this.listeningBuilder,
     this.initialTab,
     this.scope = ReaderToolsScope.all,
     this.canHandoff = false,
@@ -354,7 +348,6 @@ class ReaderTools extends StatefulWidget {
   final VoidCallback onReset;
   final VoidCallback? onIllustrations;
   final bool initialBookmarks;
-  final WidgetBuilder? listeningBuilder;
   final String? initialTab;
   final ReaderToolsScope scope;
   final bool canHandoff;
@@ -392,15 +385,12 @@ class _ReaderToolsState extends State<ReaderTools>
       value: 1,
     );
     widget.state.readerSettingsChanges.addListener(_settingsChanged);
-    if (widget.scope == ReaderToolsScope.listening) {
-      _category = 'listening';
-    } else if (widget.scope == ReaderToolsScope.operations) {
+    if (widget.scope == ReaderToolsScope.operations) {
       _category = 'turn';
     } else if (widget.scope == ReaderToolsScope.bookmarks) {
       _category = 'bookmarks';
     } else if (widget.initialTab != null || widget.initialBookmarks) {
       _category = switch (widget.initialTab) {
-        'listening' => 'listening',
         'behavior' => 'turn',
         'layout' => 'page',
         'screen' => 'page',
@@ -897,7 +887,6 @@ class _ReaderToolsState extends State<ReaderTools>
       final detail = _category != null;
       final nested =
           detail &&
-          widget.scope != ReaderToolsScope.listening &&
           widget.scope != ReaderToolsScope.operations &&
           widget.scope != ReaderToolsScope.bookmarks;
       final title = widget.scope == ReaderToolsScope.operations
@@ -912,8 +901,6 @@ class _ReaderToolsState extends State<ReaderTools>
           child: switch (_category) {
             null => _categoryGrid(context, compact: compact),
             'bookmarks' => _bookmarks(context),
-            'listening' =>
-              widget.listeningBuilder?.call(context) ?? const SizedBox.shrink(),
             'screen' => _settingsItems(
               _behaviorItems(context, 'screen'),
               compact: compact,
@@ -1016,7 +1003,6 @@ class _ReaderToolsState extends State<ReaderTools>
     ('page', '屏幕', CupertinoIcons.rectangle),
     ('theme', '主题', CupertinoIcons.paintbrush),
     ('turn', '翻页', CupertinoIcons.arrow_left_right),
-    ('listening', '听书', CupertinoIcons.headphones),
     ('bookmarks', '书签', CupertinoIcons.bookmark),
   ];
 
@@ -1072,7 +1058,6 @@ class _ReaderToolsState extends State<ReaderTools>
       'theme': p.paper.label,
       'turn': p.mode.label,
       'screen': p.hideSystemStatus ? '隐藏状态栏' : '显示状态栏',
-      'listening': widget.listeningBuilder == null ? '当前不可用' : '语音 · 播放设置',
       'bookmarks': '${widget.state.bookmarksFor(widget.novel.id).length} 个已保存',
     };
     return _settingsItems(
@@ -1107,14 +1092,10 @@ class _ReaderToolsState extends State<ReaderTools>
               ),
               itemBuilder: (context, index) {
                 final item = categories[index];
-                final enabled =
-                    item.$1 != 'listening' || widget.listeningBuilder != null;
                 return Builder(
                   builder: (tileContext) => JellyTapSurface(
                     key: ValueKey('reader-settings-category-${item.$1}'),
-                    onTap: enabled
-                        ? () => _openCategory(item.$1, tileContext)
-                        : null,
+                    onTap: () => _openCategory(item.$1, tileContext),
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         color: Theme.of(context)
@@ -1507,18 +1488,35 @@ class _ReaderToolsState extends State<ReaderTools>
               maintainAnimation: true,
               child: Align(
                 alignment: Alignment.centerRight,
-                child: GlassTextButton(
-                  key: const ValueKey('reader-paragraph-gap-original'),
-                  compact: true,
-                  onPressed: _readerPreferences.paragraphGapOverride
-                      ? () => _preferences(
-                          _readerPreferences.copyWith(
-                            paragraphGap: 12,
-                            paragraphGapOverride: false,
-                          ),
-                        )
-                      : null,
-                  child: const AppText('恢复原书段距'),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    GlassTextButton(
+                      key: const ValueKey('reader-paragraph-gap-classic'),
+                      compact: true,
+                      selected: _readerPreferences.isClassicParagraph,
+                      onPressed: _readerPreferences.isClassicParagraph
+                          ? null
+                          : () => _preferences(
+                              _readerPreferences.withClassicParagraph(),
+                            ),
+                      child: const AppText('经典段距'),
+                    ),
+                    const SizedBox(width: 8),
+                    GlassTextButton(
+                      key: const ValueKey('reader-paragraph-gap-original'),
+                      compact: true,
+                      onPressed: _readerPreferences.paragraphGapOverride
+                          ? () => _preferences(
+                              _readerPreferences.copyWith(
+                                paragraphGap: 12,
+                                paragraphGapOverride: false,
+                              ),
+                            )
+                          : null,
+                      child: const AppText('恢复原书段距'),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -1783,20 +1781,6 @@ class _ReaderToolsState extends State<ReaderTools>
   List<Widget> _behaviorItems(BuildContext context, String category) {
     final prefs = _readerPreferences;
     return [
-      if (category == 'turn' &&
-          isLocalBook(widget.novel.id) &&
-          widget.listeningBuilder != null)
-        GlassTextButton(
-          key: const ValueKey('reader-local-listening'),
-          onPressed: () => Navigator.pop(context, const ReaderOpenListening()),
-          child: const Row(
-            children: [
-              ArchiveIcon(CupertinoIcons.headphones, size: 20),
-              SizedBox(width: 12),
-              AppText('听书'),
-            ],
-          ),
-        ),
       if (category == 'turn' && widget.canHandoff)
         GlassTextButton(
           key: const ValueKey('reader-handoff-entry'),

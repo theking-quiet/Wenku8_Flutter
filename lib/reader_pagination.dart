@@ -36,13 +36,14 @@ class ReaderPageFragment {
     this.indent = false,
     this.image = false,
     this.rule = false,
+    this.ornament = false,
     this.lineMetrics,
   });
   final int paragraph, start, end;
   final String text;
   final Rect rect;
   final bool indent, image;
-  final bool rule;
+  final bool rule, ornament;
   final ReaderFragmentLines? lineMetrics;
   int get lineCount => lineMetrics?.count ?? 1;
   Iterable<ReaderPageLine> get lines =>
@@ -322,6 +323,8 @@ Future<ReaderPagination?> paginateReader({
   ReaderTextAnchor? pageBreak,
   ReaderTextLayoutCache? cache,
   Map<String, Size> localImageSizes = const {},
+  String? headingFontFamily,
+  List<String>? headingFontFamilyFallback,
 }) async {
   final pages = <ReaderLeaf>[];
   var fragments = <ReaderPageFragment>[];
@@ -368,6 +371,8 @@ Future<ReaderPagination?> paginateReader({
         vertical ? null : preferences.justify,
         vertical ? preferences.letterSpacing : null,
         scaler.scale(style.fontSize ?? 19),
+        headingFontFamily,
+        headingFontFamilyFallback,
       )) ??
       _ReaderMeasurements();
   final glyphMetrics = measured.glyphs;
@@ -444,6 +449,7 @@ Future<ReaderPagination?> paginateReader({
                 ? Rect.fromLTWH(right - extent, 0, extent, size.height)
                 : Rect.fromLTWH(0, y, size.width, extent),
             rule: true,
+            ornament: format.ornament,
           ),
         );
         if (vertical) {
@@ -532,7 +538,11 @@ Future<ReaderPagination?> paginateReader({
         var metrics = measured.horizontal[index];
         if (metrics == null) {
           if (cache != null) cache.paragraphMeasurements++;
-          final paragraphStyle = format.textStyle(style);
+          final paragraphStyle = format.textStyle(
+            style,
+            headingFontFamily: headingFontFamily,
+            headingFontFamilyFallback: headingFontFamilyFallback,
+          );
           final span = readerParagraphSpan(
             children: format.spans(text),
             style: paragraphStyle,

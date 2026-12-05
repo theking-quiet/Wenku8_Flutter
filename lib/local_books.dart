@@ -719,10 +719,8 @@ ImportedBook _epub(
         return null;
       }
     });
-    final imageLayouts = {
-      for (final image in document.querySelectorAll('img, image'))
-        image: LocalImageLayout.fromProperties(styles[image] ?? {}),
-    };
+    final bleed = epubFullBleedBackground(document, styles);
+    final imageLayouts = epubImageLayouts(document, styles);
     final rich = EpubRichText(
       styles,
       styles[document.body]?['writing-mode'] ??
@@ -874,6 +872,28 @@ ImportedBook _epub(
           );
         }
       }
+      // Book-supplied full-bleed background (Duokan-style covers and
+      // section openers): resolve the cover image into local storage once
+      // per file and persist it on the chapter body so the reader can paint
+      // it edge-to-edge. A file without one leaves fullBleed null.
+      final fullBleed = bleed == null
+          ? null
+          : () {
+              var image = '';
+              final raw = bleed.imageUrl;
+              if (raw != null) {
+                try {
+                  image = addImage(resolve(file.path, raw)) ?? '';
+                } on FormatException {
+                  image = '';
+                }
+              }
+              final background = ReaderFullBleedBackground(
+                image: image,
+                color: bleed.color?.value ?? 0,
+              );
+              return background.isEmpty ? null : background;
+            }();
       var body = ReaderRichBody(
         output,
         formats: formats,
@@ -888,6 +908,7 @@ ImportedBook _epub(
         revision: preserveRichText && (formats.isNotEmpty || notes.isNotEmpty)
             ? 'epub-rich-v$richLayoutLevel'
             : '',
+        fullBleed: fullBleed,
       ).encode();
       final unlistedIllustration =
           mergeUnlistedIllustrations &&
@@ -1134,6 +1155,7 @@ ImportedBook _epub(
         'h4',
         'blockquote',
         'li',
+        'figcaption',
         'br',
       };
       const breaks = {'page', 'always', 'left', 'right'};

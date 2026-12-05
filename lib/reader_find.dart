@@ -275,6 +275,8 @@ class ReaderHighlightText extends StatelessWidget {
     this.textAlign = TextAlign.start,
     this.sourceStart = 0,
     this.format,
+    this.headingFontFamily,
+    this.headingFontFamilyFallback,
     this.onNote,
     this.chapter,
     this.underlineChanges,
@@ -291,6 +293,10 @@ class ReaderHighlightText extends StatelessWidget {
   final TextAlign textAlign;
   final int sourceStart;
   final ReaderRichParagraph? format;
+  /// Optional heading typeface override (Duokan P1-7); null keeps the
+  /// body font for headings.
+  final String? headingFontFamily;
+  final List<String>? headingFontFamilyFallback;
   final ValueChanged<String>? onNote;
   final Listenable? underlineChanges;
   final List<TextRange> Function()? underlines;
@@ -304,6 +310,8 @@ class ReaderHighlightText extends StatelessWidget {
           format: format!,
           style: format!.textStyle(
             DefaultTextStyle.of(context).style.merge(style),
+            headingFontFamily: headingFontFamily,
+            headingFontFamilyFallback: headingFontFamilyFallback,
           ),
           scaler: MediaQuery.textScalerOf(context),
           prefix: indent ? readerIndentLength : 0,
@@ -312,7 +320,13 @@ class ReaderHighlightText extends StatelessWidget {
         );
 
   Widget _paragraph(BuildContext context, List<InlineSpan> children) {
-    final effectiveStyle = format?.textStyle(style) ?? style;
+    final effectiveStyle =
+        format?.textStyle(
+          style,
+          headingFontFamily: headingFontFamily,
+          headingFontFamilyFallback: headingFontFamilyFallback,
+        ) ??
+        style;
     final alignment = format?.textAlign(textAlign) ?? textAlign;
     Widget text({double? continuationWidth}) => Text.rich(
       readerParagraphSpan(

@@ -1,20 +1,148 @@
 import 'package:csslib/parser.dart' as css;
 import 'package:csslib/visitor.dart' as ast;
+import 'package:flutter/painting.dart';
 import 'package:html/dom.dart';
 import 'local_image_layout.dart';
 import 'reader_block_spacing.dart';
 
+/// A book-supplied full-bleed page background, read from the chapter `<body>`
+/// element only. Only the raw CSS values are returned: the importer resolves
+/// the image URL against the book archive (never a `res:///` or `file:///`
+/// path, and never a copied publisher asset). Nothing here paints anything.
+class EpubFullBleedBackground {
+  const EpubFullBleedBackground({this.imageUrl, this.color});
+  /// Raw `url(...)` value from the book CSS, unresolved. Null when the page
+  /// only sets a colour.
+  final String? imageUrl;
+  /// Parsed `background-color` fallback the book pairs with the art.
+  final Color? color;
+}
+
+/// Body classes the Duokan template uses for full-bleed pages: volume title,
+/// introduction / setting pages, back cover, song page. The list is exemplary
+/// (`body` class names vary by publisher); any body background image counts
+/// as a full-bleed signal on its own.
+const epubFullBleedBodyClasses = {
+  'vol',
+  'zhizuosm',
+  'zhizuosm2',
+  'jieshao',
+  'qmpfengdi',
+  'musicbeijing',
+};
+
+String? _cssBackgroundUrl(String? value) {
+  final text = value?.trim();
+  if (text == null || text.isEmpty || text.toLowerCase() == 'none') {
+    return null;
+  }
+  // The URL path itself is case-sensitive; only the `url()` wrapper is not.
+  final match = RegExp(
+    "^url\\(\\s*['\"]?(.*?)['\"]?\\s*\\)\$",
+    caseSensitive: false,
+  ).firstMatch(text);
+  final url = match?.group(1)?.trim();
+  return url == null || url.isEmpty ? null : url;
+}
+
+Color? _cssBackgroundColor(String? value) {
+  final text = value?.trim().toLowerCase();
+  if (text == null ||
+      text.isEmpty ||
+      text == 'none' ||
+      text == 'transparent') {
+    return null;
+  }
+  final match = RegExp(r'^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$')
+      .firstMatch(text);
+  if (match == null) return null;
+  final hex = match.group(1)!;
+  int channel(String pair) => int.parse(pair, radix: 16);
+  if (hex.length == 3) {
+    final r = hex[0] * 2, g = hex[1] * 2, b = hex[2] * 2;
+    return Color(0xFF000000 | channel(r) << 16 | channel(g) << 8 | channel(b));
+  }
+  if (hex.length == 6) {
+    return Color(
+      0xFF000000 |
+          channel(hex.substring(0, 2)) << 16 |
+          channel(hex.substring(2, 4)) << 8 |
+          channel(hex.substring(4, 6)),
+    );
+  }
+  return Color(
+    channel(hex.substring(6, 8)) << 24 |
+        channel(hex.substring(0, 2)) << 16 |
+        channel(hex.substring(2, 4)) << 8 |
+        channel(hex.substring(4, 6)),
+  );
+}
+
+/// Detect a full-bleed chapter page: the book's own `<body>` background.
+/// Returns null for ordinary chapters, so the reader keeps painting the
+/// user's paper and background there. A background image always counts; a
+/// background colour counts only on a known full-bleed body class (or a
+/// cover `epub:type`), because a bare body colour on prose is just a tint.
+/// `background` shorthand is intentionally not read: the template books use
+/// the longhand properties, and shorthand expansion belongs to the CSS pass.
+EpubFullBleedBackground? epubFullBleedBackground(
+  Document document,
+  Map<Element, Map<String, String>> styles,
+) {
+  final body = document.body;
+  if (body == null) return null;
+  final style = styles[body] ?? const {};
+  final image = _cssBackgroundUrl(style['background-image']);
+  final color = _cssBackgroundColor(style['background-color']);
+  final classes = body.classes.map((name) => name.toLowerCase()).toSet();
+  final epubType = (body.attributes['epub:type'] ?? '').toLowerCase();
+  final fullBleedPage =
+      classes.intersection(epubFullBleedBodyClasses).isNotEmpty ||
+      epubType.split(RegExp(r'\s+')).contains('cover');
+  if (image == null && !(fullBleedPage && color != null)) return null;
+  return EpubFullBleedBackground(imageUrl: image, color: color);
+}
+
 /// Only image dimensions are carried into the text reader, not a second HTML
 /// renderer. csslib and html handle declarations and matching selectors.
+/// Layouts for a precomputed style map: single-image figures get the 75%
+/// default without re-parsing the stylesheets.
+Map<Element, LocalImageLayout> epubImageLayouts(
+  Document document,
+  Map<Element, Map<String, String>> styles,
+) => {
+  for (final image in document.querySelectorAll('img, image'))
+    image: _singleImageDefault(
+      image,
+      LocalImageLayout.fromProperties(styles[image] ?? {}),
+    ),
+};
+
 Map<Element, LocalImageLayout> epubImageStyles(
   Document document,
   String? Function(String) readStylesheet,
 ) {
   final properties = epubStyleProperties(document, readStylesheet);
-  return {
-    for (final image in document.querySelectorAll('img, image'))
-      image: LocalImageLayout.fromProperties(properties[image] ?? {}),
-  };
+  return epubImageLayouts(document, properties);
+}
+
+/// A lone figure image with no width of its own renders at 75% of the column
+/// and centred (the Duokan `.duokan-image-single` rule). Images that already
+/// carry a width, and images inside a multi-image figure, are untouched.
+LocalImageLayout _singleImageDefault(
+  Element image,
+  LocalImageLayout layout,
+) {
+  final parent = image.parent;
+  final duokanSingle =
+      image.classes.contains('duokan-image-single') ||
+      (parent?.classes.contains('duokan-image-single') ?? false);
+  final loneFigure =
+      parent?.localName == 'figure' &&
+      parent!.querySelectorAll('img, image').length == 1;
+  return duokanSingle || loneFigure
+      ? layout.withSingleImageDefault()
+      : layout;
 }
 
 Map<Element, Map<String, String>> epubStyleProperties(
@@ -34,6 +162,8 @@ Map<Element, Map<String, String>> epubStyleProperties(
     'text-decoration',
     'opacity',
     'display',
+    'background-image',
+    'background-color',
     'break-before',
     'break-after',
     'page-break-before',

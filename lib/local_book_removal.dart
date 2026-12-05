@@ -3,7 +3,6 @@ import 'package:flutter/cupertino.dart';
 import 'catalog.dart';
 import 'feature_pages.dart';
 import 'library_state.dart';
-import 'listening/widgets.dart';
 import 'local_books.dart';
 import 'local_series_actions.dart';
 
@@ -28,12 +27,6 @@ Future<LocalBookRemoval?> chooseLocalBookRemoval(
     return null;
   }
   if (!context.mounted) return null;
-  final listening = ListeningScope.maybeOf(context);
-  final activeId = listening?.snapshot.value.novel?.id;
-  if (activeId == book.id ||
-      series?.volumes.any((v) => v.bookId == activeId) == true) {
-    await listening!.stop();
-  }
   await removeLocalBook(books: books, library: library, id: book.id);
   return choice;
 }
@@ -96,17 +89,6 @@ Future<LocalBooksRemovalResult?> chooseLocalBooksRemoval(
       return null;
     }
     if (!context.mounted) return null;
-    final listening = ListeningScope.maybeOf(context);
-    final activeId = listening?.snapshot.value.novel?.id;
-    if (activeId != null &&
-        targets.any(
-          (id) =>
-              id == activeId ||
-              books.seriesFor(id)?.volumes.any((v) => v.bookId == activeId) ==
-                  true,
-        )) {
-      await listening!.stop();
-    }
   }
   return removeLocalBooks(
     ids: targets,

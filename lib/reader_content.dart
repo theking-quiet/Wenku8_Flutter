@@ -21,6 +21,7 @@ class ReaderContent {
     this.revision = '',
     this.coordinateMap,
     this.languageFilter = '',
+    this.fullBleed,
   });
   final List<String> paragraphs;
   final List<int>? readingOrder;
@@ -31,6 +32,8 @@ class ReaderContent {
   final String revision;
   final ReaderCoordinateMap? coordinateMap;
   final String languageFilter;
+  /// Book-supplied full-bleed background for this chapter, if any.
+  final ReaderFullBleedBackground? fullBleed;
   Set<String> get languages => {
     for (final f in formats.values)
       if (f.language.isNotEmpty) f.language,
@@ -72,6 +75,7 @@ class ReaderContent {
       revision: revision,
       coordinateMap: coordinateMap,
       languageFilter: names.join(','),
+      fullBleed: fullBleed,
     );
   }
 
@@ -112,6 +116,7 @@ class ReaderContent {
       notes: rich.notes,
       revision: rich.revision,
       coordinateMap: rich.coordinateMap,
+      fullBleed: rich.fullBleed,
     );
   }
 
@@ -141,6 +146,7 @@ class ReaderContent {
       revision: revision,
       coordinateMap: coordinateMap,
       languageFilter: languageFilter,
+      fullBleed: fullBleed,
     );
   }
 }

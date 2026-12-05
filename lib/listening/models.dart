@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import '../reader_content.dart';
 
-enum ListeningSource { edge, system, custom }
+enum ListeningSource { edge, system }
 
 enum ListeningPhase { stopped, preparing, playing, paused, completed, failed }
 
@@ -46,7 +46,6 @@ class SpeechVoice {
     label: json['label'] as String,
     source: switch (json['source']) {
       'system' => ListeningSource.system,
-      'custom' => ListeningSource.custom,
       _ => ListeningSource.edge,
     },
     locale: json['locale'] is String ? json['locale'] : 'zh-CN',
@@ -107,7 +106,7 @@ class SpeechSegment {
       .convert(
         utf8.encode(
           'speech-v1|${voice.source.name}|${voice.engine}|${voice.id}'
-          '${voice.id == '@default' || voice.source == ListeningSource.custom ? '|${voice.locale}' : ''}|$text',
+          '${voice.id == '@default' ? '|${voice.locale}' : ''}|$text',
         ),
       )
       .toString();

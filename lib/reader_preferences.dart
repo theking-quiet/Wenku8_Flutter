@@ -6,6 +6,15 @@ import 'personal_images.dart' show validBackgroundId;
 const minimumReaderFontSize = 10.0;
 const maximumReaderFontSize = 27.0;
 
+/// The "classic" paragraph preset, after paper books and Duokan: paragraphs
+/// are separated by a 2em first-line indent alone, with no blank line between
+/// them. It is a combination of the existing persisted values, not a new
+/// stored key: gap 0 with a reader override (so a publisher margin is not
+/// re-applied) plus first-line indent. EPUB and TXT share the same switch
+/// because both read `paragraphGap` / `paragraphGapOverride` / `indent`.
+const classicReaderParagraphGap = 0.0;
+const defaultReaderParagraphGap = 12.0;
+
 enum ReaderPaper {
   system('跟随外观'),
   milk('奶白'),
@@ -159,6 +168,29 @@ class ReaderPreferences {
   final bool showStatusInfo;
   bool get showReaderStatus => hideSystemStatus && showStatusInfo;
   final bool chapterEntrance;
+
+  /// True when the paragraph settings match the "classic" preset exactly:
+  /// zero gap with a reader override plus first-line indent.
+  bool get isClassicParagraph =>
+      paragraphGap == classicReaderParagraphGap &&
+      paragraphGapOverride &&
+      indent;
+
+  /// The "classic" preset: no gap between paragraphs, first-line indent on.
+  /// Old records keep their exact values; this only changes what the user
+  /// picks from now on.
+  ReaderPreferences withClassicParagraph() => copyWith(
+    paragraphGap: classicReaderParagraphGap,
+    paragraphGapOverride: true,
+    indent: true,
+  );
+
+  /// Back to the standard preset: the default 12px gap following the book.
+  /// Indent is left as the user set it.
+  ReaderPreferences withoutClassicParagraph() => copyWith(
+    paragraphGap: defaultReaderParagraphGap,
+    paragraphGapOverride: false,
+  );
   final double nightTextBrightness;
   final double letterSpacing;
   final ReaderTextWeight textWeight;

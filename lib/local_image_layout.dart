@@ -12,6 +12,20 @@ class LocalImageLayout {
   });
   final String? width, height, maxWidth, maxHeight;
   static const _prefix = '<!--epub-image:';
+  /// A lone figure image with no width of its own renders at 75% of the text
+  /// column, centred (the Duokan `.duokan-image-single` rule). Wide images
+  /// that declare their own width, and full-page art, are untouched.
+  static const singleImageWidth = '75%';
+  /// A copy with the single-image default applied when neither a width nor a
+  /// max-width was given. Images that already carry a width keep it.
+  LocalImageLayout withSingleImageDefault() => width == null && maxWidth == null
+      ? LocalImageLayout(
+          width: singleImageWidth,
+          height: height,
+          maxWidth: maxWidth,
+          maxHeight: maxHeight,
+        )
+      : this;
   static final _length = RegExp(r'^(\d+(?:\.\d+)?|\.\d+)(px|em|rem|%|pt)?$');
   static String? length(String? value) {
     final text = value?.trim().toLowerCase();
@@ -69,6 +83,7 @@ class LocalImageLayout {
     required Size natural,
     required Size available,
     double fontSize = 19,
+    bool singleImage = false,
   }) {
     double? pixels(String? text, double extent) {
       if (text == null) return null;
@@ -84,8 +99,15 @@ class LocalImageLayout {
           };
     }
 
-    final w = pixels(width, available.width),
-        h = pixels(height, available.height);
+    // A lone image with no width of its own defaults to 75% of the column
+    // instead of its natural size. `singleImage` is opt-in at the call site
+    // so gallery cells and full-width strips keep their current behaviour.
+    final w = pixels(
+      singleImage && width == null && maxWidth == null
+          ? singleImageWidth
+          : width,
+      available.width,
+    ), h = pixels(height, available.height);
     final ratio = natural.aspectRatio;
     final desired = Size(
       w ?? (h == null ? natural.width : h * ratio),

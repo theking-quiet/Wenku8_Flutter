@@ -29,11 +29,9 @@ import 'book_grid_density.dart';
 import 'book_collection_mode.dart';
 import 'book_shelf_preferences.dart';
 import 'book_shelf_content_preferences.dart';
-import 'discovery_shelf_query.dart';
 import 'reader_underline.dart';
 import 'reader_annotation_range.dart';
 import 'reading_activity.dart';
-import 'reading_moments.dart';
 export 'reading_entry.dart';
 
 class ReadingPosition {
@@ -325,15 +323,6 @@ class LibraryState extends ChangeNotifier {
       // Activity is independent of saved positions and original book content.
       readingActivity = ReadingActivityStore(persist: _persistReadingActivity);
     }
-    final moments = _prefs.get(ReadingMomentsStore.preferenceKey);
-    try {
-      readingMoments = ReadingMomentsStore(
-        record: moments is String ? moments : null,
-        persist: _persistReadingMoments,
-      );
-    } on FormatException {
-      readingMoments = ReadingMomentsStore(persist: _persistReadingMoments);
-    }
     _shelf.addAll(
       _preferenceStrings(_prefs.get('shelf'))
           .map(int.tryParse)
@@ -516,24 +505,6 @@ class LibraryState extends ChangeNotifier {
     _shelfContent = BookShelfContentPreferences.parseOrDefault(
       _prefs.get('shelfContent'),
     );
-    _discoveryViewMode = BookCollectionMode.parseOrDefault(
-      _prefs.get('discoveryLayout'),
-    );
-    _discoveryGridDensity = BookGridDensity.parseOrAuto(
-      _prefs.get('discoveryGridDensity'),
-    );
-    _discoveryShelfPreferences = BookShelfPreferences.parseOrDefault(
-      _prefs.get('discoveryShelfPreferences'),
-    );
-    _discoveryShelfContent = BookShelfContentPreferences.parseOrDefault(
-      _prefs.get('discoveryShelfContent'),
-    );
-    final discoveryQuery = DiscoveryShelfQuery.tryParse(
-      _prefs.get('discoveryShelfQuery'),
-    );
-    _hasDiscoveryShelfQuery = discoveryQuery != null;
-    _discoveryShelfQuery =
-        discoveryQuery ?? const DiscoveryShelfQuery.defaults();
     _shelfSourceFilter =
         ['local', 'cached', 'online'].contains(_prefs.get('shelfSourceFilter'))
         ? _prefs.get('shelfSourceFilter') as String
@@ -548,6 +519,8 @@ class LibraryState extends ChangeNotifier {
         _prefs.get('directReading') == true && _directReadingPages.isNotEmpty;
     _openRecentOnLaunch = _prefs.get('openRecentOnLaunch') == true;
     _startPage = AppStartPage.parseOrDefault(_prefs.get('startPage'));
+    // 发现页已随分叉移除：旧存量一律落到书架。
+    if (_startPage == AppStartPage.discovery) _startPage = AppStartPage.shelf;
     _combinedShelf = _prefs.get('combinedShelf') == true;
     _blockedTags = BlockedTags.fromRecord(
       _prefs.get(BlockedTags.preferenceKey),
@@ -576,8 +549,6 @@ class LibraryState extends ChangeNotifier {
   /// Local measured reading time; its notifications never rebuild the reader.
   late final ReadingActivityStore readingActivity;
 
-  /// Verified reading and durable milestones; independent of foreground totals.
-  late final ReadingMomentsStore readingMoments;
   final UserFontStore fonts;
   final ReaderBackgroundStore backgrounds;
   final PalettePlatform palettePlatform;
@@ -674,7 +645,6 @@ class LibraryState extends ChangeNotifier {
   final _searchChanges = ChangeNotifier();
   final _blockedTagsChanges = ChangeNotifier();
   final _shelfViewChanges = ChangeNotifier();
-  final _discoveryViewChanges = ChangeNotifier();
   final _readerBehaviorChanges = ChangeNotifier();
   final _navigationChanges = ChangeNotifier();
   final Set<int> _shelf = {};
@@ -760,22 +730,13 @@ class LibraryState extends ChangeNotifier {
       const BookShelfPreferences.defaults();
   BookShelfContentPreferences _shelfContent =
       const BookShelfContentPreferences.defaults();
-  BookCollectionMode _discoveryViewMode = BookCollectionMode.shelfList;
-  BookGridDensity _discoveryGridDensity = const BookGridDensity.auto();
-  BookShelfPreferences _discoveryShelfPreferences =
-      const BookShelfPreferences.defaults();
-  BookShelfContentPreferences _discoveryShelfContent =
-      const BookShelfContentPreferences.defaults();
-  DiscoveryShelfQuery _discoveryShelfQuery =
-      const DiscoveryShelfQuery.defaults();
-  bool _hasDiscoveryShelfQuery = false;
   bool _keepScreenOn = false;
   bool _forcePortrait = false;
   bool _adaptWhenOffline = true, _localReaderMode = false;
   Set<ReadingEntry> _directReadingPages = {};
   bool _directReadingEnabled = false;
   bool _openRecentOnLaunch = false;
-  AppStartPage _startPage = AppStartPage.discovery;
+  AppStartPage _startPage = AppStartPage.shelf;
   bool _combinedShelf = false;
   ReaderPreferences _readerPreferences = const ReaderPreferences();
   final _bookReaderStyles = <int, ReaderBookStyle>{};
@@ -916,7 +877,6 @@ class LibraryState extends ChangeNotifier {
   Set<String> get blockedTags => _blockedTags.tags;
   Listenable get blockedTagsChanges => _blockedTagsChanges;
   Listenable get shelfViewChanges => _shelfViewChanges;
-  Listenable get discoveryViewChanges => _discoveryViewChanges;
   Set<int> get hiddenLocalBooks => Set.unmodifiable(_hiddenLocalBooks);
   bool localBookVisible(int id) => !_hiddenLocalBooks.contains(id);
   Future<void> setLocalBookHidden(int id, bool hidden) =>
@@ -971,14 +931,6 @@ class LibraryState extends ChangeNotifier {
   BookGridDensity get shelfGridDensity => _shelfGridDensity;
   BookShelfPreferences get shelfPreferences => _shelfPreferences;
   BookShelfContentPreferences get shelfContent => _shelfContent;
-  BookCollectionMode get discoveryViewMode => _discoveryViewMode;
-  BookGridDensity get discoveryGridDensity => _discoveryGridDensity;
-  BookShelfPreferences get discoveryShelfPreferences =>
-      _discoveryShelfPreferences;
-  BookShelfContentPreferences get discoveryShelfContent =>
-      _discoveryShelfContent;
-  DiscoveryShelfQuery get discoveryShelfQuery => _discoveryShelfQuery;
-  bool get hasDiscoveryShelfQuery => _hasDiscoveryShelfQuery;
   bool get keepScreenOn => _keepScreenOn;
   bool get forcePortrait => _forcePortrait;
   ReaderPreferences get readerPreferences => _readerPreferences;
@@ -996,6 +948,10 @@ class LibraryState extends ChangeNotifier {
       _readerStyleFor(id)?.lineHeight ?? _lineHeight;
   String readerTypefaceFor(int? id) =>
       _readerStyleFor(id)?.typeface ?? _readerTypeface;
+  /// Per-book heading typeface (Duokan P1-7). 'system' means headings use
+  /// the body font; a book without its own style has no heading choice.
+  String readerHeadingTypefaceFor(int? id) =>
+      _readerStyleFor(id)?.headingTypeface ?? 'system';
   String readerFontIdFor(int? id) {
     final choice = readerTypefaceFor(id);
     return choice == followAppFont
@@ -1288,42 +1244,6 @@ class LibraryState extends ChangeNotifier {
     });
   }
 
-  Future<void> setDiscoveryView({
-    BookCollectionMode? mode,
-    BookGridDensity? gridDensity,
-    BookShelfPreferences? shelfPreferences,
-  }) async {
-    if (_restoreBarrier case final barrier?) {
-      return barrier.future.then(
-        (_) => setDiscoveryView(
-          mode: mode,
-          gridDensity: gridDensity,
-          shelfPreferences: shelfPreferences,
-        ),
-      );
-    }
-    await _queuePositionWrite(() async {
-      final nextMode = mode ?? _discoveryViewMode;
-      final nextDensity = gridDensity ?? _discoveryGridDensity;
-      final nextShelfPreferences =
-          shelfPreferences ?? _discoveryShelfPreferences;
-      if (nextMode == _discoveryViewMode &&
-          nextDensity == _discoveryGridDensity &&
-          nextShelfPreferences == _discoveryShelfPreferences) {
-        return;
-      }
-      await _commitLibraryRecords({
-        'discoveryLayout': nextMode.storageValue,
-        'discoveryGridDensity': nextDensity.value,
-        'discoveryShelfPreferences': nextShelfPreferences.record,
-      });
-      _discoveryViewMode = nextMode;
-      _discoveryGridDensity = nextDensity;
-      _discoveryShelfPreferences = nextShelfPreferences;
-      if (!_disposed) _discoveryViewChanges.notifyListeners();
-    });
-  }
-
   /// Only the featured region changes; existing collection controls stay put.
   Future<void> setShelfContent(BookShelfContentPreferences value) async {
     if (_restoreBarrier case final barrier?) {
@@ -1334,35 +1254,6 @@ class LibraryState extends ChangeNotifier {
       await _commitLibraryRecords({'shelfContent': value.record});
       _shelfContent = value;
       if (!_disposed) _shelfViewChanges.notifyListeners();
-    });
-  }
-
-  /// Discovery keeps its region selection separate from shelf/local choices.
-  Future<void> setDiscoveryShelfContent(
-    BookShelfContentPreferences value,
-  ) async {
-    if (_restoreBarrier case final barrier?) {
-      return barrier.future.then((_) => setDiscoveryShelfContent(value));
-    }
-    await _queuePositionWrite(() async {
-      if (_discoveryShelfContent == value) return;
-      await _commitLibraryRecords({'discoveryShelfContent': value.record});
-      _discoveryShelfContent = value;
-      if (!_disposed) _discoveryViewChanges.notifyListeners();
-    });
-  }
-
-  /// Persists only the upper region's remote query, without changing the lower feed.
-  Future<void> setDiscoveryShelfQuery(DiscoveryShelfQuery value) async {
-    if (_restoreBarrier case final barrier?) {
-      return barrier.future.then((_) => setDiscoveryShelfQuery(value));
-    }
-    await _queuePositionWrite(() async {
-      if (_hasDiscoveryShelfQuery && _discoveryShelfQuery == value) return;
-      await _commitLibraryRecords({'discoveryShelfQuery': value.record});
-      _discoveryShelfQuery = value;
-      _hasDiscoveryShelfQuery = true;
-      if (!_disposed) _discoveryViewChanges.notifyListeners();
     });
   }
 
@@ -1409,6 +1300,8 @@ class LibraryState extends ChangeNotifier {
   }
 
   Future<void> setStartPage(AppStartPage value) async {
+    // 发现页已随分叉移除：调用方传 discovery 时落到书架。
+    if (value == AppStartPage.discovery) value = AppStartPage.shelf;
     if (_restoreBarrier case final barrier?) {
       return barrier.future.then((_) => setStartPage(value));
     }
@@ -1706,17 +1599,6 @@ class LibraryState extends ChangeNotifier {
         _prefs,
         ReadingActivityStore.preferenceKey,
         readingActivity.encode(),
-      ),
-    );
-  }
-
-  Future<void> _persistReadingMoments() async {
-    if (_restoreBarrier case final barrier?) await barrier.future;
-    await _queuePositionWrite(
-      () => writeLibraryPreference(
-        _prefs,
-        ReadingMomentsStore.preferenceKey,
-        readingMoments.encode(),
       ),
     );
   }
@@ -3067,6 +2949,36 @@ class LibraryState extends ChangeNotifier {
     return _setFont(choice, reader: true);
   }
 
+  /// Per-book heading typeface (Duokan P1-7). A book without its own style
+  /// gets one created from the current globals, exactly like enabling an
+  /// independent per-book style: picking a heading face is asking for
+  /// per-book typography.
+  Future<void> setHeadingTypeface(String choice, {int? bookId}) async {
+    // Headings are per-book only; there is no global heading choice.
+    if (bookId == null) return;
+    if (_restoreBarrier case final barrier?) {
+      return barrier.future.then(
+        (_) => setHeadingTypeface(choice, bookId: bookId),
+      );
+    }
+    if (choice != 'system' && !fonts.available(choice)) {
+      throw const FormatException('请先导入这款字体');
+    }
+    await fonts.ensureLoaded(choice);
+    final style =
+        _readerStyleFor(bookId) ??
+        ReaderBookStyle(
+          preferences: _readerPreferences,
+          fontSize: _fontSize,
+          lineHeight: _lineHeight,
+          typeface: _readerTypeface,
+        );
+    return _setBookReaderStyle(
+      bookId!,
+      style.copyWith(headingTypeface: choice),
+    );
+  }
+
   Future<void> _setFont(String choice, {required bool reader}) async {
     if (_restoreBarrier case final barrier?) {
       return barrier.future.then((_) => _setFont(choice, reader: reader));
@@ -3285,8 +3197,6 @@ class LibraryState extends ChangeNotifier {
   Map<String, Object> _backupRecords({bool includeReadingActivity = true}) => {
     if (includeReadingActivity)
       ReadingActivityStore.preferenceKey: readingActivity.encode(),
-    if (includeReadingActivity)
-      ReadingMomentsStore.preferenceKey: readingMoments.encode(),
     for (final entry in _bookReaderStyles.entries)
       '$bookReaderStylePrefix${entry.key}': jsonEncode(entry.value.toJson()),
     for (final entry in _illustrations.entries)
@@ -3324,13 +3234,7 @@ class LibraryState extends ChangeNotifier {
     'shelfGridDensity': _shelfGridDensity.value,
     'shelfPreferences': _shelfPreferences.record,
     'shelfContent': _shelfContent.record,
-    'discoveryShelfPreferences': _discoveryShelfPreferences.record,
-    'discoveryShelfContent': _discoveryShelfContent.record,
-    if (_hasDiscoveryShelfQuery)
-      'discoveryShelfQuery': _discoveryShelfQuery.record,
     'localShelfContent': organization.shelfContent.record,
-    'discoveryLayout': _discoveryViewMode.storageValue,
-    'discoveryGridDensity': _discoveryGridDensity.value,
     'adaptWhenOffline': _adaptWhenOffline,
     'localReaderMode': _localReaderMode,
     'directReading': directReading,
@@ -3434,14 +3338,6 @@ class LibraryState extends ChangeNotifier {
         };
         final changed = <String, Object>{};
         final incomingActivity = records[ReadingActivityStore.preferenceKey];
-        final incomingMoments = records[ReadingMomentsStore.preferenceKey];
-        if (incomingMoments is String) {
-          changed[ReadingMomentsStore.preferenceKey] = readingMoments
-              .mergedRecord(
-                incomingMoments,
-                importPreferences: importPreferences,
-              );
-        }
         if (incomingActivity is String) {
           changed[ReadingActivityStore.preferenceKey] = readingActivity
               .mergedRecord(incomingActivity);
@@ -3649,13 +3545,6 @@ class LibraryState extends ChangeNotifier {
           // reader interval may have settled while the restore was committing.
           await readingActivity.mergeRecord(incomingActivity, persist: false);
         }
-        if (incomingMoments is String) {
-          await readingMoments.mergeRecord(
-            incomingMoments,
-            persist: false,
-            importPreferences: importPreferences,
-          );
-        }
         if (importPreferences) {
           _bookReaderStyles
             ..clear()
@@ -3777,26 +3666,6 @@ class LibraryState extends ChangeNotifier {
           if (records['shelfContent'] case final String value) {
             _shelfContent = BookShelfContentPreferences.parseOrDefault(value);
           }
-          if (records['discoveryLayout'] case final String value) {
-            _discoveryViewMode = BookCollectionMode.parseOrDefault(value);
-          }
-          if (records['discoveryGridDensity'] case final String value) {
-            _discoveryGridDensity = BookGridDensity.parseOrAuto(value);
-          }
-          if (records['discoveryShelfPreferences'] case final String value) {
-            _discoveryShelfPreferences = BookShelfPreferences.parseOrDefault(
-              value,
-            );
-          }
-          if (records['discoveryShelfContent'] case final String value) {
-            _discoveryShelfContent = BookShelfContentPreferences.parseOrDefault(
-              value,
-            );
-          }
-          if (records['discoveryShelfQuery'] case final String value) {
-            _discoveryShelfQuery = DiscoveryShelfQuery.parseOrDefault(value);
-            _hasDiscoveryShelfQuery = true;
-          }
           if (records['adaptWhenOffline'] case final bool value) {
             _adaptWhenOffline = value;
           }
@@ -3808,6 +3677,10 @@ class LibraryState extends ChangeNotifier {
           }
           if (records['startPage'] case final String value) {
             _startPage = AppStartPage.parseOrDefault(value);
+            // 发现页已随分叉移除：恢复的旧存量一律落到书架。
+            if (_startPage == AppStartPage.discovery) {
+              _startPage = AppStartPage.shelf;
+            }
           }
           if (records.containsKey('directReadingPages') ||
               records.containsKey('directReading')) {
@@ -3838,7 +3711,6 @@ class LibraryState extends ChangeNotifier {
             _readerBehaviorChanges.notifyListeners();
             _settings.notifyListeners();
             _navigationChanges.notifyListeners();
-            _discoveryViewChanges.notifyListeners();
             _blockedTagsChanges.notifyListeners();
           }
           notifyListeners();
@@ -3939,7 +3811,6 @@ class LibraryState extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     readingActivity.dispose();
-    readingMoments.dispose();
     _appearance.dispose();
     _application.dispose();
     _glassChanges.dispose();
@@ -3952,7 +3823,6 @@ class LibraryState extends ChangeNotifier {
     _searchChanges.dispose();
     _blockedTagsChanges.dispose();
     _shelfViewChanges.dispose();
-    _discoveryViewChanges.dispose();
     _readerBehaviorChanges.dispose();
     _navigationChanges.dispose();
     _organization?.dispose();

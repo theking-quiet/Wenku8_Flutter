@@ -1,4 +1,5 @@
 import 'package:html/dom.dart';
+import 'reader_block_spacing.dart';
 import 'reader_rich_content.dart';
 import 'reader_languages.dart';
 
@@ -38,6 +39,12 @@ class EpubRichText {
   String _align = '', _writing = '';
   String _language = '';
   double _opacity = 1;
+  // Duokan-style block roles, resolved from the block element itself and its
+  // ancestors so a heading that wraps inner blocks keeps its level until the
+  // block ends. They are per-begin state, never reset by take(): a flush in
+  // the middle of a block (image, rule) must keep the same role.
+  int _heading = 0;
+  bool _card = false, _caption = false;
   bool get isNotEmpty => _text.isNotEmpty;
   int get length => _text.length;
   String inherited(Element? node, String name) {
@@ -132,9 +139,49 @@ class EpubRichText {
     return cjk >= 32 && cjk * 10 >= letters * 9 ? '' : language;
   }
 
+  /// Panel containers from publisher templates (Duokan system panels,
+  /// letters, framed boxes, setting notes). Only class names are matched;
+  /// no publisher asset, texture image or private attribute is used.
+  static const _panelClasses = {
+    'xitong',
+    'xitong2',
+    'xinjian',
+    'xinjian2',
+    'xinjian3',
+    'kuang-bk',
+    'kuang-bk1',
+    'comment-container',
+    'sheding-ref',
+    'sheding-container',
+    'border1',
+    'design-box',
+  };
+
   void begin(Element node) {
     _language = _documentLanguage;
     _opacity = 1;
+    _heading = 0;
+    _card = false;
+    _caption = false;
+    for (Element? at = node; at != null; at = at.parent) {
+      final tag = at.localName;
+      if (_heading == 0 && tag == 'h1') _heading = 1;
+      if (_heading == 0 && tag == 'h2') _heading = 2;
+      if (_heading == 0 && tag == 'h3') _heading = 3;
+      if (!_card &&
+          (tag == 'blockquote' ||
+              tag == 'aside' ||
+              at.classes.any(
+                (name) =>
+                    _panelClasses.contains(name) ||
+                    name.startsWith('xitong') ||
+                    name.startsWith('xinjian') ||
+                    name.startsWith('kuang'),
+              ))) {
+        _card = true;
+      }
+      if (!_caption && tag == 'figcaption') _caption = true;
+    }
     var languageFound = false;
     var documentDefault = false;
     for (Element? at = node; at != null; at = at.parent) {
@@ -294,6 +341,17 @@ class EpubRichText {
         ruby: List.unmodifiable(_ruby),
         references: List.unmodifiable(_refs),
         emphasis: List.unmodifiable(_emphasis),
+        heading: _heading,
+        card: _card,
+        caption: _caption,
+        // Headings are set apart by space after them, not by size alone.
+        // The pagination gap takes the maximum `after` value, so this never
+        // stacks with a publisher bottom margin on the same paragraph.
+        spacing: _heading > 0
+            ? ReaderBlockSpacing(
+                after: [readerHeadingAfterSpacing[_heading]!],
+              )
+            : const ReaderBlockSpacing(),
       ),
     );
     _text.clear();

@@ -14,6 +14,7 @@ class ReaderBookStyle {
     required this.fontSize,
     required this.lineHeight,
     required this.typeface,
+    this.headingTypeface = 'system',
     this.enabled = true,
     this.onlyLanguage,
     Set<String> hiddenLanguages = const {},
@@ -22,6 +23,9 @@ class ReaderBookStyle {
   final ReaderPreferences preferences;
   final double fontSize, lineHeight;
   final String typeface;
+  /// Per-book heading typeface (Duokan P1-7). 'system' means headings use
+  /// the body font; any other value must be a valid font choice.
+  final String headingTypeface;
   final bool enabled;
   final String? onlyLanguage;
   static const _unchanged = Object();
@@ -42,6 +46,7 @@ class ReaderBookStyle {
     double? fontSize,
     double? lineHeight,
     String? typeface,
+    String? headingTypeface,
     bool? enabled,
     Set<String>? hiddenLanguages,
     Object? onlyLanguage = _unchanged,
@@ -50,6 +55,7 @@ class ReaderBookStyle {
     fontSize: fontSize ?? this.fontSize,
     lineHeight: lineHeight ?? this.lineHeight,
     typeface: typeface ?? this.typeface,
+    headingTypeface: headingTypeface ?? this.headingTypeface,
     enabled: enabled ?? this.enabled,
     hiddenLanguages: hiddenLanguages ?? this.hiddenLanguages,
     onlyLanguage: identical(onlyLanguage, _unchanged)
@@ -86,6 +92,7 @@ class ReaderBookStyle {
     'fontSize': fontSize,
     'lineHeight': lineHeight,
     'typeface': typeface,
+    if (headingTypeface != 'system') 'headingTypeface': headingTypeface,
     'layout': {
       for (final entry in preferences.toJson().entries)
         if (_layoutKeys.contains(entry.key)) entry.key: entry.value,
@@ -120,6 +127,8 @@ class ReaderBookStyle {
     }
     if (json['enabled'] is! bool ||
         !validFontChoice(json['typeface'], follow: true) ||
+        (json['headingTypeface'] != null &&
+            !validFontChoice(json['headingTypeface'], follow: true)) ||
         layout is! Map ||
         layout.keys.any((key) => !_layoutKeys.contains(key))) {
       throw const FormatException('本书排版格式有误');
@@ -138,6 +147,7 @@ class ReaderBookStyle {
       ),
       lineHeight: number('lineHeight', 1.3, 2.2),
       typeface: json['typeface'] as String,
+      headingTypeface: json['headingTypeface'] as String? ?? 'system',
     );
   }
 

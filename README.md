@@ -1,5 +1,7 @@
 # Light Novel Library · Wenku8 Flutter
 
+> **分叉说明（阅读）**：本仓库是 [mikufoxxx/Wenku8_Flutter](https://github.com/mikufoxxx/Wenku8_Flutter) 的分叉（GPL-3.0），为个人本地阅读器「阅读」定制：移除局域网续读与自定义语音接口（上游公开源码缺失的 4 个文件），加入书源（Legado 规则引擎移植，只出 EPUB/TXT）与多看 EPUB 排版适配。原项目见上游仓库；根 LICENSE 已换为 GPL-3.0 全文。
+
 <p>
   <a href="README.md" title="English · Current language"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/language-en-active-dark.svg" /><img src="docs/images/language-en-active-light.svg" width="124" height="36" alt="English (current language)" /></picture></a><a href="README_ZH.md" title="切换到简体中文"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/language-zh-inactive-dark.svg" /><img src="docs/images/language-zh-inactive-light.svg" width="124" height="36" alt="简体中文" /></picture></a>
 </p>

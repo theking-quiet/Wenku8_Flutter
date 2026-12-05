@@ -1,13 +1,12 @@
+import 'dart:io';
+
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'app_interactions.dart';
 import 'app_ui.dart';
 import 'book_documents.dart';
-import 'book_sync.dart';
 import 'catalog.dart';
-import 'cloud_library_page.dart';
-import 'cloud_sources.dart';
-import 'cloud_book_sync_panel.dart';
 import 'library_state.dart';
 import 'local_books.dart';
 import 'local_document_reference.dart';
@@ -19,6 +18,19 @@ import 'local_library_preferences.dart';
 import 'local_series_actions.dart';
 import 'local_scan_page.dart';
 import 'local_scan_selection.dart';
+
+/// 本地导入失败文案（原 cloudFailureMessage 的非云端分支，云源已移除）。
+String _localImportFailureMessage(Object failure) => switch (failure) {
+  FormatException e => e.message.isEmpty ? '导入的数据格式有误' : e.message,
+  PlatformException e
+      when e.code == 'document' || e.code == 'picker' || e.code == 'busy' =>
+    e.message ?? '文件操作失败，请重新选择原书',
+  FileSystemException e =>
+    e.osError?.errorCode == 28
+        ? '存储空间不足，请清理空间后重新导入'
+        : '无法读取或保存原书，请检查文件与存储空间',
+  _ => '操作未完成，请重试；本地书籍已保留',
+};
 
 /// Category writes follow the finite selected batch, not every parsed member.
 /// Books are durable first; a failed assignment is reported without reimporting
@@ -80,15 +92,10 @@ class LocalBookImporter extends ChangeNotifier {
     required this.books,
     required this.library,
     BookDocuments? documents,
-    CloudSourceSettings? cloudSettings,
-  }) : documents = documents ?? BookDocuments(),
-       _cloud = cloudSettings ?? CloudSourceSettings(),
-       _ownsCloud = cloudSettings == null;
+  }) : documents = documents ?? BookDocuments();
   final LocalBookStore books;
   final LibraryState library;
   final BookDocuments documents;
-  final CloudSourceSettings _cloud;
-  final bool _ownsCloud;
   bool busy = false, _disposed = false;
   (int, int)? progress;
   String? error;
@@ -137,7 +144,6 @@ class LocalBookImporter extends ChangeNotifier {
     bool management = false,
     VoidCallback? onManage,
     VoidCallback? onBatch,
-    BookSync? sync,
   }) async {
     if (busy) return;
     final action = await showGlassMenu<String>(
@@ -175,7 +181,7 @@ class LocalBookImporter extends ChangeNotifier {
       onBatch?.call();
       return;
     }
-    await openImportPage(context, sync: sync);
+    await openImportPage(context);
   }
 
   Future<void> openScanPage(BuildContext context) => pushNovelPage<void>(
@@ -193,54 +199,26 @@ class LocalBookImporter extends ChangeNotifier {
   );
 
   /// Existing callers share the same hub and retain their picker contracts.
-  Future<void> openImportPage(BuildContext context, {BookSync? sync}) async {
+  Future<void> openImportPage(BuildContext context) async {
     if (busy || _disposed) return;
-    BookSync? ownedSync;
-    final activeSync =
-        sync ??
-        (ownedSync = BookSync(
-          books: books,
-          state: library,
-          preferences: await SharedPreferences.getInstance(),
-          documents: documents,
-          organization: library.organization,
-          cloudSources: _cloud,
-        ));
-    try {
-      if (ownedSync != null) await activeSync.load();
-      if (!context.mounted || _disposed) return;
-      await pushNovelPage<void>(
-        context,
-        LocalImportPage(
-          library: library,
-          changes: this,
-          isBusy: () => busy,
-          progress: () => progress,
-          failure: () => error,
-          onScan: openScanPage,
-          onManual: (page) => run(page),
-          onCloud: (page) => run(page, fromCloud: true),
-          onSyncSettings: (page) async {
-            await _cloud.load();
-            if (!page.mounted || _disposed) return;
-            await showJellySheet<void>(
-              context: page,
-              reduceMotion: library.reduceMotion,
-              heightFactor: .86,
-              builder: (_) => CloudBookSyncPanel(sync: activeSync),
-            );
-          },
-        ),
-        reduceMotion: library.reduceMotion,
-      );
-    } finally {
-      ownedSync?.dispose();
-    }
+    if (!context.mounted || _disposed) return;
+    await pushNovelPage<void>(
+      context,
+      LocalImportPage(
+        library: library,
+        changes: this,
+        isBusy: () => busy,
+        progress: () => progress,
+        failure: () => error,
+        onScan: openScanPage,
+        onManual: (page) => run(page),
+      ),
+      reduceMotion: library.reduceMotion,
+    );
   }
 
   Future<void> run(
     BuildContext context, {
-    bool fromCloud = false,
     bool fromScan = false,
     bool automatic = false,
     bool copyLocal = false,
@@ -528,47 +506,6 @@ class LocalBookImporter extends ChangeNotifier {
         );
         report = scanResult!.report;
         _changed();
-      } else if (fromCloud) {
-        await _cloud.load();
-        if (!context.mounted || _disposed) return;
-        await pushNovelPage<void>(
-          context,
-          CloudLibraryPage(
-            settings: _cloud,
-            onImport: importFile,
-            onImportBatch: (name, path) async {
-              final batch = await importPrepared([
-                BookDocumentSelection(name: name, path: path),
-              ]);
-              try {
-                await documents.releaseBooks(staged);
-                staged.clear();
-              } catch (_) {
-                /* Retry disposable staging cleanup when the route closes. */
-              }
-              report = LocalImportReport(
-                bookIds: {...?report?.bookIds, ...batch.bookIds}.toList(),
-                added: (report?.added ?? 0) + batch.added,
-                existing: (report?.existing ?? 0) + batch.existing,
-                failures: [...?report?.failures, ...batch.failures],
-                notices: [...?report?.notices, ...batch.notices],
-              );
-              return (
-                imported: batch.added + batch.existing,
-                failed: batch.failures.length,
-              );
-            },
-            reduceMotion: library.reduceMotion,
-          ),
-          reduceMotion: library.reduceMotion,
-        );
-        if (report == null && fresh.isNotEmpty) {
-          report = LocalImportReport(
-            bookIds: fresh.toList(),
-            added: fresh.length,
-            existing: 0,
-          );
-        }
       } else {
         selections =
             selectedBooks ??
@@ -625,7 +562,7 @@ class LocalBookImporter extends ChangeNotifier {
         );
       }
     } catch (failure) {
-      error = cloudFailureMessage(failure);
+      error = _localImportFailureMessage(failure);
       if (context.mounted && !_disposed) {
         showNovelFeedback(
           context,
@@ -645,7 +582,6 @@ class LocalBookImporter extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    if (_ownsCloud) _cloud.dispose();
     super.dispose();
   }
 }

@@ -22,10 +22,8 @@ import 'book_grid_density.dart';
 import 'book_collection_mode.dart';
 import 'book_shelf_preferences.dart';
 import 'book_shelf_content_preferences.dart';
-import 'discovery_shelf_query.dart';
 import 'reader_underline.dart';
 import 'reading_activity.dart';
-import 'reading_moments.dart';
 
 final backupPreferenceKeys = <String>{
   'theme',
@@ -41,7 +39,6 @@ final backupPreferenceKeys = <String>{
   'readerKeepScreenOn',
   'forcePortrait',
   'readerPreferences',
-  'checkAppUpdates',
   'appTypeface',
   'appCustomFont',
   'readerTypeface',
@@ -52,11 +49,6 @@ final backupPreferenceKeys = <String>{
   'shelfGridDensity',
   'shelfPreferences',
   'shelfContent',
-  'discoveryLayout',
-  'discoveryGridDensity',
-  'discoveryShelfPreferences',
-  'discoveryShelfContent',
-  'discoveryShelfQuery',
   'localShelfContent',
   'adaptWhenOffline',
   'localReaderMode',
@@ -84,7 +76,6 @@ final _recordKey = RegExp(
 
 bool isLibraryRecordKey(String key) =>
     key == ReadingActivityStore.preferenceKey ||
-    key == ReadingMomentsStore.preferenceKey ||
     backupPreferenceKeys.contains(key) ||
     _listKeys.contains(key) ||
     (_recordKey.hasMatch(key) &&
@@ -238,17 +229,13 @@ Map<String, Object> _validateRecords(Map<String, dynamic> input) {
         AppPalettePreferences.key => _validAppPalette(value),
         HapticPreferences.preferenceKey => _validHaptics(value),
         'shelfSort' => ['recentRead', 'recentAdded', 'title'].contains(value),
-        'shelfLayout' ||
-        'discoveryLayout' => BookCollectionMode.tryParse(value) != null,
-        'shelfGridDensity' ||
-        'discoveryGridDensity' => BookGridDensity.tryParse(value) != null,
-        'shelfPreferences' || 'discoveryShelfPreferences' =>
+        'shelfLayout' => BookCollectionMode.tryParse(value) != null,
+        'shelfGridDensity' => BookGridDensity.tryParse(value) != null,
+        'shelfPreferences' =>
           value is String && BookShelfPreferences.tryParse(value) != null,
-        'shelfContent' || 'discoveryShelfContent' || 'localShelfContent' =>
+        'shelfContent' || 'localShelfContent' =>
           value is String &&
               BookShelfContentPreferences.tryParse(value) != null,
-        'discoveryShelfQuery' =>
-          value is String && DiscoveryShelfQuery.tryParse(value) != null,
         'startPage' => AppStartPage.tryParse(value) != null,
         'shelfSourceFilter' => [
           'all',
@@ -269,8 +256,7 @@ Map<String, Object> _validateRecords(Map<String, dynamic> input) {
         'localReaderMode' ||
         'directReading' ||
         'openRecentOnLaunch' ||
-        'combinedShelf' ||
-        'checkAppUpdates' => value is bool,
+        'combinedShelf' => value is bool,
         'appLanguage' => [
           'system',
           'simplified',
@@ -302,9 +288,6 @@ Map<String, Object> _validateRecords(Map<String, dynamic> input) {
       };
       if (!valid) throw const FormatException('偏好设置格式有误');
       output[key] = value is num ? value.toDouble() : value as Object;
-    } else if (key == ReadingMomentsStore.preferenceKey) {
-      if (value is! String) throw const FormatException('阅读纪念记录格式有误');
-      output[key] = ReadingMomentsStore.validateRecord(value);
     } else if (key == ReadingActivityStore.preferenceKey) {
       if (value is! String) {
         throw const FormatException('阅读活动记录格式有误');

@@ -6,6 +6,60 @@ const localHeadingNone = 0, localHeadingVolume = 1, localHeadingChapter = 2;
 
 final _decoratedDefaultHeading = RegExp(r'^(={2,})\s*(.*?)\s*\1$');
 
+/// A stand-alone scene-break line in TXT: `***`, `———`, `···`, `---` and
+/// their spaced or full-width variants, or a lone ornament glyph. Only the
+/// line itself is matched; surrounding blank lines are the importer's
+/// context. Ordinary prose that merely contains these marks is untouched.
+bool isLocalTextSceneSeparator(String line) {
+  final text = line.trim().replaceAll(RegExp(r'\s+'), '');
+  if (text.isEmpty) return false;
+  if (RegExp(r'^[*＊﹡]{3,}$').hasMatch(text)) return true;
+  if (RegExp(r'^[—–\-─━]{2,}$').hasMatch(text)) return true;
+  if (RegExp(r'^[·…⋯.]{2,}$').hasMatch(text)) return true;
+  return const {'※', '✦', '❖', '◆', '◇', '✧'}.contains(text);
+}
+
+/// A TXT paragraph that belongs in a card rather than the prose flow: a
+/// `>` quote line, or a line opened by a bracketed system/notice prefix
+/// (`【系统】`, `【提示】`, …). Letter salutations and sign-offs have no
+/// reliable marker in plain TXT and are intentionally not guessed here.
+bool isLocalTextSpecialParagraph(String line) {
+  final text = line.trim();
+  if (text.startsWith('>')) return true;
+  final bracket = RegExp(r'^【([^】]{1,8})】').firstMatch(text);
+  if (bracket == null) return false;
+  return const {
+    '系统',
+    '提示',
+    '任务',
+    '警告',
+    '公告',
+    '旁白',
+    '设定',
+    '注释',
+    '信件',
+    '来信',
+  }.contains(bracket.group(1));
+}
+
+/// Consecutive special paragraphs, grouped so the reader can wrap each run
+/// in a single card instead of one card per line. Runs of one paragraph are
+/// returned as well; the caller decides the minimum run length.
+List<({int start, int end})> localTextCardRuns(List<String> paragraphs) {
+  final runs = <({int start, int end})>[];
+  var start = -1;
+  for (var i = 0; i < paragraphs.length; i++) {
+    if (isLocalTextSpecialParagraph(paragraphs[i])) {
+      start = start < 0 ? i : start;
+    } else if (start >= 0) {
+      runs.add((start: start, end: i - 1));
+      start = -1;
+    }
+  }
+  if (start >= 0) runs.add((start: start, end: paragraphs.length - 1));
+  return runs;
+}
+
 /// Some TXT exports surround directory lines with matching `===` markers.
 /// Use this candidate only for default heading recognition; unmatched prose and
 /// custom expressions retain their exact text and original source coordinates.

@@ -302,6 +302,8 @@ class ReaderPagedView extends StatefulWidget {
     this.onChapterTurned,
     this.bookTitle,
     this.chrome,
+    this.headingFontFamily,
+    this.headingFontFamilyFallback,
   });
   final ReaderContent content;
   final ReaderPreferences preferences;
@@ -310,6 +312,11 @@ class ReaderPagedView extends StatefulWidget {
   final String title;
   final String? bookTitle;
   final Animation<double>? chrome;
+
+  /// Optional heading typeface override (Duokan P1-7), threaded into
+  /// pagination so headings measure with the heading face.
+  final String? headingFontFamily;
+  final List<String>? headingFontFamilyFallback;
   final EdgeInsets padding;
   final Widget Function(ReaderLeaf page) pageBuilder;
   final Object? pageBuilderKey;
@@ -899,6 +906,8 @@ class _ReaderPagedViewState extends State<ReaderPagedView>
             scaler: scaler,
             current: current,
             localImageSizes: images,
+            headingFontFamily: widget.headingFontFamily,
+            headingFontFamilyFallback: widget.headingFontFamilyFallback,
           );
           if (!current() || pages == null) return;
           _rememberLayout(key, pages, 0);
@@ -1015,6 +1024,8 @@ class _ReaderPagedViewState extends State<ReaderPagedView>
           pageBreak: pageBreak,
           cache: _textLayout,
           localImageSizes: imageSizes,
+          headingFontFamily: widget.headingFontFamily,
+          headingFontFamilyFallback: widget.headingFontFamilyFallback,
         );
       }
     } catch (_) {

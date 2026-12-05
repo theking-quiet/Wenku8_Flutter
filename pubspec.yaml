@@ -1,5 +1,5 @@
 name: wenku8_flutter
-description: "轻小说文库 Flutter 迁移版（Android 优先）。"
+description: "本地阅读器「阅读」：分叉自 Wenku8 Flutter，纯本机 EPUB/TXT 阅读，带书源与多看排版适配。"
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 0.5.6+2277
+version: 1.0.0+1
 
 environment:
   sdk: ^3.11.3
@@ -40,14 +40,18 @@ dependencies:
   material_color_utilities: ^0.13.0
   path_provider: ^2.1.6
   xml: ^7.0.1
-  audio_service: ^0.18.19
   audio_session: ^0.2.2
-  just_audio: ^0.10.5
   crypto: ^3.0.6
   liquid_glass_easy:
     path: third_party/liquid_glass_easy
   archive: ^4.5.2
   html: ^0.15.6
+  # 书源引擎用：XPath（xpath 包 0.1.0 已 7 年未更新、Dart 3 不兼容，改用
+  # xpath_selector + xpath_selector_html_parser）与 GBK 解码（enough_convert
+  # 的 GbkCodec；包名与版本均已在 pub.dev 核实）。
+  xpath_selector: ^3.0.2
+  xpath_selector_html_parser: ^3.0.1
+  enough_convert: ^1.6.0
   csslib: ^1.0.2
   tategaki: ^0.6.4
   characters: ^1.4.1
@@ -56,8 +60,6 @@ dependencies:
   flutter_markdown_plus: ^1.0.12
   markdown: ^7.3.0
   url_launcher: ^6.3.3
-  dict_reader: 1.6.1
-  blockchain_utils: 6.0.0
   dart_jieba: 1.0.1
 
 dev_dependencies:

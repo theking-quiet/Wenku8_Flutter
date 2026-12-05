@@ -12,7 +12,6 @@ import 'cache.dart';
 import 'languages.dart';
 import 'models.dart';
 import 'store.dart';
-import 'custom_tts.dart';
 import 'enhancement.dart';
 
 abstract interface class ListeningAudioOutput {
@@ -130,7 +129,6 @@ class ListeningController {
     required this.audio,
     required this.store,
     required this.outputFactory,
-    this.customSpeech,
     this.preparationTimeout = const Duration(seconds: 35),
     this.decoderTimeout = const Duration(seconds: 10),
     ListeningEnhancement? enhancement,
@@ -149,7 +147,6 @@ class ListeningController {
   final SpeechAudioSource audio;
   final ListeningStore store;
   final ListeningEnhancement enhancement;
-  final CustomSpeechSettings? customSpeech;
   final Duration preparationTimeout, decoderTimeout;
   final Future<ListeningAudioOutput> Function(ListeningController controller)
   outputFactory;
@@ -603,7 +600,6 @@ class ListeningController {
     Set<String> needed,
     int generation,
   ) async {
-    if (preferred.source == ListeningSource.custom) return [preferred];
     // Keep ordinary single-language online playback independent of catalogue
     // availability. Cross-language matching only uses advertised voices.
     if (preferred.source == ListeningSource.edge &&
@@ -658,9 +654,8 @@ class ListeningController {
     final preferred = snapshot.value.voice;
     final code = speechLanguageCode(language);
     try {
-      final found = preferred.source == ListeningSource.custom
-          ? [preferred]
-          : await _voiceInventory(preferred).timeout(preparationTimeout);
+      final found =
+          await _voiceInventory(preferred).timeout(preparationTimeout);
       return List.unmodifiable(
         found.where(
           (voice) =>

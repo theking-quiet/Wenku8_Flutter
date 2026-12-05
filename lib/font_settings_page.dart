@@ -9,6 +9,7 @@ import 'book_documents.dart';
 import 'feature_pages.dart' show confirmNovelAction;
 import 'font_download.dart';
 import 'library_state.dart';
+import 'reader_font_roles.dart';
 import 'user_fonts.dart';
 
 class FontSettingsPage extends StatefulWidget {
@@ -34,9 +35,13 @@ class _FontSettingsPageState extends State<FontSettingsPage> {
   bool busy = false;
   String? error;
   String get _readerTypeface => widget.state.readerTypefaceFor(widget.bookId);
+  String get _headingTypeface =>
+      widget.state.readerHeadingTypefaceFor(widget.bookId);
   Future<void> _setReaderTypeface(String value) =>
       widget.onReaderTypefaceChanged?.call(value) ??
       widget.state.setReaderTypeface(value, bookId: widget.bookId);
+  Future<void> _setHeadingTypeface(String value) =>
+      widget.state.setHeadingTypeface(value, bookId: widget.bookId);
   Future<void> _applyChoice(String value, {required bool reader}) async {
     if (downloadableFont(value) != null &&
         !widget.state.fonts.available(value)) {
@@ -64,13 +69,25 @@ class _FontSettingsPageState extends State<FontSettingsPage> {
           for (final id in [
             if (reader) followAppFont,
             AppTypeface.system.name,
-            ...fonts.fonts.map((font) => font.id),
-            ...downloadableFonts
-                .where((font) => fonts.available(font.id))
-                .map((font) => font.id),
-            ...downloadableFonts
-                .where((font) => !fonts.available(font.id))
-                .map((font) => font.id),
+            // The reader body picker only lists body-safe fonts (Duokan
+            // P1-7): style fonts such as 霞鹜漫黑 are heading-only. The
+            // current choice stays visible even if it is not body-safe
+            // (e.g. a user-imported font).
+            if (reader) ...readerBodyFonts.map((font) => font.id),
+            if (!reader) ...[
+              ...fonts.fonts.map((font) => font.id),
+              ...downloadableFonts
+                  .where((font) => fonts.available(font.id))
+                  .map((font) => font.id),
+              ...downloadableFonts
+                  .where((font) => !fonts.available(font.id))
+                  .map((font) => font.id),
+            ],
+            if (reader &&
+                selected != followAppFont &&
+                selected != AppTypeface.system.name &&
+                !readerBodyFonts.any((font) => font.id == selected))
+              selected,
           ])
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
@@ -86,6 +103,50 @@ class _FontSettingsPageState extends State<FontSettingsPage> {
     );
     if (!mounted || value == null) return;
     await _perform(() => _applyChoice(value, reader: reader));
+  }
+
+  Future<void> _chooseHeading() async {
+    final state = widget.state, fonts = widget.state.fonts;
+    final selected = _headingTypeface;
+    final value = await showJellySheet<String>(
+      context: context,
+      reduceMotion: state.reduceMotion,
+      heightFactor: .72,
+      builder: (sheet) => ListView(
+        cacheExtent: 0,
+        padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+        children: [
+          const ArchiveSection(title: '标题字体', code: 'TYPE / HEADING'),
+          const SizedBox(height: 18),
+          for (final id in [
+            AppTypeface.system.name,
+            // Headings may use any catalogue face, including style faces
+            // such as 霞鹜漫黑 (Duokan P1-7). 'system' follows the body font.
+            ...readerHeadingFonts.map((font) => font.id),
+            if (selected != AppTypeface.system.name &&
+                !readerHeadingFonts.any((font) => font.id == selected))
+              selected,
+          ])
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _fontOption(
+                id,
+                reader: true,
+                selected: selected == id,
+                onTap: () => Navigator.pop(sheet, id),
+              ),
+            ),
+        ],
+      ),
+    );
+    if (!mounted || value == null) return;
+    await _perform(() async {
+      if (downloadableFont(value) != null &&
+          !widget.state.fonts.available(value)) {
+        await widget.state.downloadReadingFont(value);
+      }
+      await _setHeadingTypeface(value);
+    });
   }
 
   Future<void> _perform(Future<void> Function() action) async {
@@ -183,6 +244,49 @@ class _FontSettingsPageState extends State<FontSettingsPage> {
                           !state.fonts.available(choice)
                       ? '${state.fontLabel(choice)} · 未下载，暂用系统字体'
                       : state.fontLabel(choice),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          const ArchiveIcon(CupertinoIcons.chevron_right, size: 14),
+        ],
+      ),
+    );
+  }
+
+  /// Per-book heading typeface (Duokan P1-7). Only shown for a book with its
+  /// own typography; 'system' follows the body font.
+  Widget _headingSelection() {
+    final state = widget.state;
+    final choice = _headingTypeface;
+    return GlassTextButton(
+      key: const ValueKey('select-heading-font'),
+      onPressed: busy ? null : _chooseHeading,
+      child: Row(
+        children: [
+          const ArchiveIcon(CupertinoIcons.textformat_size, size: 21),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const AppText(
+                  '标题字体',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 5),
+                AppText(
+                  choice == AppTypeface.system.name
+                      ? '跟随正文字体'
+                      : downloadableFont(choice) != null &&
+                              !state.fonts.available(choice)
+                          ? '${state.fontLabel(choice)} · 未下载，暂用正文字体'
+                          : state.fontLabel(choice),
                   style: TextStyle(
                     fontSize: 12,
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -322,6 +426,11 @@ class _FontSettingsPageState extends State<FontSettingsPage> {
                     const SizedBox(height: 16),
                   ],
                   _selection(reader: true),
+                  if (widget.bookId != null &&
+                      widget.state.independentReaderStyle(widget.bookId!)) ...[
+                    const SizedBox(height: 16),
+                    _headingSelection(),
+                  ],
                   const SizedBox(height: 10),
                   AppText(
                     '右上角可导入 TTF、OTF 字体，单款 32 MiB 以内。',

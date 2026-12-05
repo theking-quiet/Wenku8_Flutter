@@ -1,0 +1,303 @@
+// 阅读 · 找书页（book_source_search_page.dart）
+//
+// 书架「找书」入口打开的页面：在启用的书源里搜书，下载后进本地书架。
+// 只出 EPUB / TXT（引擎层已过滤，这里不再放行其他格式）。
+// 风格跟着现有设置页走：GlassHeaderLayout + ContentPanel + AppText。
+import 'package:flutter/material.dart';
+
+import '../app_interactions.dart';
+import '../app_language.dart';
+import '../app_ui.dart';
+import '../archive_design.dart';
+import '../feature_pages.dart';
+import '../local_books.dart';
+import 'book_source.dart';
+import 'book_source_client.dart';
+import 'book_source_store.dart';
+
+class BookSourceSearchPage extends StatefulWidget {
+  const BookSourceSearchPage({
+    super.key,
+    required this.localBooks,
+    this.showHeader = true,
+  });
+
+  /// 本地书库（为 null 时只能搜、不能下载入库）。
+  final LocalBookStore? localBooks;
+  final bool showHeader;
+
+  Widget buildHeader(BuildContext context) => const Align(
+    alignment: Alignment.centerLeft,
+    child: ArchiveMasthead(title: '找书', code: 'BOOK SOURCES / SEARCH'),
+  );
+
+  @override
+  State<BookSourceSearchPage> createState() => _BookSourceSearchPageState();
+}
+
+class _BookSourceSearchPageState extends State<BookSourceSearchPage> {
+  final _query = TextEditingController();
+  bool _searching = false;
+  List<SourceSearchGroup> _groups = const [];
+  String _status = '输入书名或作者，在启用的书源里搜索。只出 EPUB / TXT。';
+  final _downloading = <String>{};
+  String _progress = '';
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
+
+  Future<void> _search() async {
+    final keyword = _query.text.trim();
+    if (keyword.isEmpty) {
+      showNovelFeedback(context, '先输入要找的书名或作者');
+      return;
+    }
+    setState(() {
+      _searching = true;
+      _status = '正在搜索…';
+      _progress = '';
+    });
+    try {
+      final sources = await BookSourceStore.instance.loadSources();
+      final groups = await searchAll(sources, keyword);
+      if (!mounted) return;
+      final total = groups.fold<int>(0, (sum, g) => sum + g.items.length);
+      setState(() {
+        _groups = groups;
+        _status = total == 0 ? '没有找到相关书籍，换个关键词试试。' : '找到 $total 本书。';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _status = '搜索失败：$e');
+    } finally {
+      if (mounted) setState(() => _searching = false);
+    }
+  }
+
+  Future<void> _download(BookSource source, SourceBook book) async {
+    final local = widget.localBooks;
+    if (local == null) {
+      showNovelFeedback(context, '本地书库未启用，暂不能下载入库');
+      return;
+    }
+    if (_downloading.contains(book.bookUrl)) return;
+    setState(() {
+      _downloading.add(book.bookUrl);
+      _progress = '正在下载《${book.title}》…';
+    });
+    try {
+      final downloaded = await downloadBook(
+        source,
+        book,
+        onProgress: (progress, message) {
+          if (mounted) setState(() => _progress = message);
+        },
+      );
+      final novel = await importDownloadedBook(local, downloaded);
+      if (!mounted) return;
+      showNovelFeedback(
+        context,
+        downloaded.assembled
+            ? '已加入书架：《${novel.title}》（按章节拼成 TXT${downloaded.failed != null && downloaded.failed! > 0 ? '，${downloaded.failed} 章未取到' : ''}）'
+            : '已加入书架：《${novel.title}》',
+      );
+    } catch (e) {
+      if (mounted) showNovelFeedback(context, '下载失败：$e');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _downloading.remove(book.bookUrl);
+          _progress = '';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GlassHeaderLayout(
+      showHeader: widget.showHeader,
+      header: widget.buildHeader(context),
+      body: Column(
+        children: [
+          Padding(
+            padding: featurePadding(context).copyWith(bottom: 0),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _query,
+                    textInputAction: TextInputAction.search,
+                    onSubmitted: (_) => _search(),
+                    decoration: const InputDecoration(
+                      hintText: '输入书名或作者',
+                      border: OutlineInputBorder(),
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                GlassTextButton(
+                  onPressed: _searching ? null : _search,
+                  child: AppText(_searching ? '搜索中…' : '搜索'),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 12, 24, 4),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: AppText(
+                _progress.isNotEmpty ? _progress : _status,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: _groups.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: AppText(
+                        _status,
+                        style: TextStyle(
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  )
+                : ListView(
+                    padding: const EdgeInsets.fromLTRB(24, 8, 24, 120),
+                    children: [
+                      for (final group in _groups) ...[
+                        if (group.error.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: ContentPanel(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  AppText(
+                                    group.source.bookSourceName,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  AppText(
+                                    '搜索失败：${group.error}',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        for (final book in group.items)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: ContentPanel(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: AppText(
+                                          book.title,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                      if (book.format != null)
+                                        AppText(
+                                          book.format!.toUpperCase(),
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                  if (book.author.isNotEmpty) ...[
+                                    const SizedBox(height: 4),
+                                    AppText(
+                                      book.author,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                  if (book.intro.isNotEmpty) ...[
+                                    const SizedBox(height: 4),
+                                    AppText(
+                                      book.intro,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontSize: 13),
+                                    ),
+                                  ],
+                                  const SizedBox(height: 8),
+                                  Row(
+                                    children: [
+                                      AppText(
+                                        '来源：${book.sourceName}',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .onSurfaceVariant,
+                                        ),
+                                      ),
+                                      const Spacer(),
+                                      GlassTextButton(
+                                        onPressed:
+                                            _downloading.contains(book.bookUrl)
+                                            ? null
+                                            : () => _download(
+                                                group.source,
+                                                book,
+                                              ),
+                                        child: AppText(
+                                          _downloading.contains(book.bookUrl)
+                                              ? '下载中…'
+                                              : '下载',
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ],
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
