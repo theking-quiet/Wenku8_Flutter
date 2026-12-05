@@ -1,0 +1,94 @@
+name: Build Wenku8 Fork iOS IPA (unsigned)
+
+# 分叉「阅读」：mikufoxxx/Wenku8_Flutter 的分叉，iOS only，手动触发。
+# flutter build ipa --no-codesign，无签名 IPA，Sideloadly 装（免费 Apple ID，7 天重签）。
+# 图标沿用文库8原图标（ios/Runner/Assets.xcassets/AppIcon.appiconset，仓库里自带），只改显示名。
+# Bundle ID：com.tamei.reader（主 App），显示名「阅读」。
+#
+# Trigger: MANUAL ONLY (workflow_dispatch)。推送代码不触发构建；
+# 主代理在 Actions 里手动触发。构建失败（代码错误）停下来报；容量失败重触发。
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Flutter version
+        run: flutter --version && dart --version
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze (non-blocking)
+        continue-on-error: true
+        run: flutter analyze
+
+      - name: Build unsigned IPA
+        run: flutter build ipa --no-codesign
+
+      - name: Locate IPA
+        run: |
+          ls -lh build/ios/ipa/
+          shasum -a 256 build/ios/ipa/*.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Reader-unsigned
+          path: build/ios/ipa/*.ipa
+          retention-days: 30
+
+      - name: Write build status
+        if: always()
+        run: |
+          IPA=$(ls build/ios/ipa/*.ipa 2>/dev/null | head -n 1)
+          if [ -n "$IPA" ] && [ -f "$IPA" ]; then
+            SIZE=$(stat -f%z "$IPA")
+            SHA=$(shasum -a 256 "$IPA" | awk '{print $1}')
+            STATUS="success"
+            NAME=$(basename "$IPA")
+          else
+            SIZE=0
+            SHA=""
+            STATUS="failed"
+            NAME=""
+          fi
+
+          cat > build-status.json <<EOF
+          {
+            "status": "$STATUS",
+            "run_id": "${{ github.run_id }}",
+            "run_number": ${{ github.run_number }},
+            "sha": "${{ github.sha }}",
+            "ipa": "$NAME",
+            "size_bytes": $SIZE,
+            "sha256": "$SHA",
+            "built_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+            "artifact_url": "https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          }
+          EOF
+
+          cat build-status.json
+
+      - name: Commit build status
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add build-status.json
+          git commit -m "build: wenku8 fork iOS unsigned IPA #${{ github.run_number }} [skip ci]" || echo "nothing to commit"
+          git push origin HEAD:master || echo "push failed"
