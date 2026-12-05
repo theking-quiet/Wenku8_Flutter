@@ -468,7 +468,15 @@ class _ReaderPagedViewState extends State<ReaderPagedView>
   );
   double get _headingExtent => _headingExtentFor(widget.title);
   double _headingExtentFor(String title) {
-    if (widget.bookTitle != null) return 0;
+    // Local books hide the heading band by default; when the chapter row
+    // moves to the top, reserve the same band online books use so the
+    // body starts below the row instead of under it. The show toggle
+    // hides the row, so the band collapses with it (no empty row left).
+    final chapterOnTop =
+        widget.bookTitle != null &&
+        widget.preferences.chapterPosition == ReaderChapterPosition.top &&
+        widget.preferences.showChapterProgress;
+    if (widget.bookTitle != null && !chapterOnTop) return 0;
     final painter = TextPainter(
       text: TextSpan(text: title, style: _chapterHeadingStyle(widget.style)),
       textDirection: Directionality.of(context),

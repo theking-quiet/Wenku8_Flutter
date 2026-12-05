@@ -9229,18 +9229,31 @@ class _ReaderPageState extends State<ReaderPage>
       },
       child: Padding(
         padding: EdgeInsets.only(
+          // When the chapter row moves to the top, the content starts
+          // below it (one location row); the show toggle hides the row,
+          // so this collapses with it instead of leaving an empty band.
           top:
               (prefs.hideSystemStatus
                   ? _systemStatusExtent(context)
                   : safe.top) +
-              prefs.marginTop,
+              prefs.marginTop +
+              (prefs.chapterPosition == ReaderChapterPosition.top &&
+                      prefs.showChapterProgress
+                  ? ReaderScrollLocation.extentOf(context)
+                  : 0),
           left: safe.left,
           right: safe.right,
           // Hidden information and visible controls share this fixed viewport.
+          // The bottom reservation is the footer chapter row itself: once
+          // it moves to the top (or the show toggle hides it), the body
+          // extends down instead of leaving it empty.
           bottom:
               safe.bottom +
               prefs.marginBottom +
-              ReaderScrollLocation.extentOf(context),
+              (prefs.chapterPosition == ReaderChapterPosition.bottom &&
+                      prefs.showChapterProgress
+                  ? ReaderScrollLocation.extentOf(context)
+                  : 0),
         ),
         child: ClipRect(
           key: const ValueKey('reader-scroll-safe-viewport'),
@@ -9483,9 +9496,15 @@ class _ReaderPageState extends State<ReaderPage>
                       : safe.top) +
                   prefs.marginTop,
               prefs.rightMargin + safe.right,
+              // The bottom reservation is the footer chapter row itself:
+              // once the row moves to the top (or the show toggle hides
+              // it), the body extends down instead of leaving it empty.
               pagedBottomInset +
                   prefs.marginBottom +
-                  ReaderScrollLocation.extentOf(context),
+                  (prefs.chapterPosition == ReaderChapterPosition.bottom &&
+                          prefs.showChapterProgress
+                      ? ReaderScrollLocation.extentOf(context)
+                      : 0),
             );
             ReaderPagedChapter? adjacent(int direction) {
               final index = _chapter + direction;
