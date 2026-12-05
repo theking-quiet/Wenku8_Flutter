@@ -146,6 +146,7 @@ class ReaderPreferences {
     this.pageSpeed = ReaderPageSpeed.normal,
     this.hideSystemStatus = false,
     this.showStatusInfo = true,
+    this.showChapterProgress = true,
     this.chapterPosition = ReaderChapterPosition.bottom,
     this.chapterEntrance = false,
     this.nightTextBrightness = .82,
@@ -177,6 +178,7 @@ class ReaderPreferences {
   final ReaderPageSpeed pageSpeed;
   final bool hideSystemStatus;
   final bool showStatusInfo;
+  final bool showChapterProgress;
   bool get showReaderStatus => hideSystemStatus && showStatusInfo;
   final ReaderChapterPosition chapterPosition;
   final bool chapterEntrance;
@@ -288,6 +290,7 @@ class ReaderPreferences {
     'pageSpeed': pageSpeed.name,
     'hideSystemStatus': hideSystemStatus,
     'showStatusInfo': showStatusInfo,
+    'showChapterProgress': showChapterProgress,
     'chapterPosition': chapterPosition.name,
     'chapterEntrance': chapterEntrance,
     'nightTextBrightness': nightTextBrightness,
@@ -319,6 +322,7 @@ class ReaderPreferences {
       'edgeBrightness',
       'hideSystemStatus',
       'showStatusInfo',
+      'showChapterProgress',
       'chapterEntrance',
       'paragraphGapOverride',
       'catalogueReversed',
@@ -379,6 +383,7 @@ class ReaderPreferences {
       edgeBrightness: json['edgeBrightness'] == true,
       hideSystemStatus: json['hideSystemStatus'] == true,
       showStatusInfo: json['showStatusInfo'] != false,
+      showChapterProgress: json['showChapterProgress'] != false,
       chapterPosition: ReaderChapterPosition.values.byName(
         json['chapterPosition'] ?? 'bottom',
       ),
@@ -423,6 +428,7 @@ class ReaderPreferences {
     ReaderPageSpeed? pageSpeed,
     bool? hideSystemStatus,
     bool? showStatusInfo,
+    bool? showChapterProgress,
     ReaderChapterPosition? chapterPosition,
     bool? chapterEntrance,
     double? nightTextBrightness,
@@ -461,6 +467,7 @@ class ReaderPreferences {
     pageSpeed: pageSpeed ?? this.pageSpeed,
     hideSystemStatus: hideSystemStatus ?? this.hideSystemStatus,
     showStatusInfo: showStatusInfo ?? this.showStatusInfo,
+    showChapterProgress: showChapterProgress ?? this.showChapterProgress,
     chapterPosition: chapterPosition ?? this.chapterPosition,
     chapterEntrance: chapterEntrance ?? this.chapterEntrance,
     nightTextBrightness: nightTextBrightness ?? this.nightTextBrightness,
@@ -509,6 +516,7 @@ class ReaderPreferences {
     pageSpeed: pageSpeed,
     hideSystemStatus: hideSystemStatus,
     showStatusInfo: showStatusInfo,
+    showChapterProgress: showChapterProgress,
     chapterPosition: chapterPosition,
     chapterEntrance: chapterEntrance,
     statusSideInset: statusSideInset,

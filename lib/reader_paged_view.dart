@@ -1601,7 +1601,10 @@ class _ReaderPagedViewState extends State<ReaderPagedView>
                 top: 0,
                 child: part(widget.status!),
               ),
-            if (widget.bookTitle == null || widget.preferences.showReaderStatus)
+            if ((widget.bookTitle == null &&
+                    widget.preferences.showChapterProgress) ||
+                (widget.bookTitle != null &&
+                    widget.preferences.showReaderStatus))
               Positioned(
                 top: widget.bookTitle == null
                     ? padding.top
@@ -1629,7 +1632,7 @@ class _ReaderPagedViewState extends State<ReaderPagedView>
                   ),
                 ),
               ),
-            if (chapterOnTop)
+            if (chapterOnTop && widget.preferences.showChapterProgress)
               Positioned(
                 top: padding.top,
                 left: padding.left > statusInsets.left
@@ -1645,7 +1648,9 @@ class _ReaderPagedViewState extends State<ReaderPagedView>
                   ),
                 ),
               ),
-            if (widget.bookTitle != null && !chapterOnTop)
+            if (widget.bookTitle != null &&
+                !chapterOnTop &&
+                widget.preferences.showChapterProgress)
               Positioned(
                 left: padding.left,
                 right: padding.right,

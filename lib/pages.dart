@@ -8643,7 +8643,12 @@ class _ReaderPageState extends State<ReaderPage>
       if (footer && chapterOnTop) {
         return const SizedBox.shrink();
       }
-      if (!footer && !preferences.showReaderStatus && !chapterOnTop) {
+      if (footer && !preferences.showChapterProgress) {
+        return const SizedBox.shrink();
+      }
+      if (!footer &&
+          !preferences.showReaderStatus &&
+          (!chapterOnTop || !preferences.showChapterProgress)) {
         return const SizedBox.shrink();
       }
       final safe = MediaQuery.viewPaddingOf(context);
@@ -8691,15 +8696,16 @@ class _ReaderPageState extends State<ReaderPage>
                       showBattery: true,
                     ),
                   ),
-                ReaderScrollLocation(
-                  key: ValueKey(
-                    'reader-scroll-location-$_contentGeneration',
-                  ),
-                  controller: _scroll,
-                  title: readerInformationTitle(
-                    chapter.title,
-                    _sourceBook.directoryIndexFor(_chapter) + 1,
-                  ),
+                if (preferences.showChapterProgress)
+                  ReaderScrollLocation(
+                    key: ValueKey(
+                      'reader-scroll-location-$_contentGeneration',
+                    ),
+                    controller: _scroll,
+                    title: readerInformationTitle(
+                      chapter.title,
+                      _sourceBook.directoryIndexFor(_chapter) + 1,
+                    ),
                   bookTitle: null,
                   footer: false,
                   showClock: false,
@@ -8785,7 +8791,9 @@ class _ReaderPageState extends State<ReaderPage>
         right: safe.right,
         height: footer
             ? ReaderScrollLocation.extentOf(context)
-            : chapterOnTop && preferences.showReaderStatus
+            : chapterOnTop &&
+                    preferences.showReaderStatus &&
+                    preferences.showChapterProgress
             ? ReaderStatusFooter.heightFor(
                     context,
                     fontSize: preferences.statusFontSize,
