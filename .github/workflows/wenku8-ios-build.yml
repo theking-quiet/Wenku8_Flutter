@@ -1,7 +1,9 @@
 name: Build Wenku8 Fork iOS IPA (unsigned)
 
 # 分叉「阅读」：mikufoxxx/Wenku8_Flutter 的分叉，iOS only，手动触发。
-# flutter build ipa --no-codesign，无签名 IPA，Sideloadly 装（免费 Apple ID，7 天重签）。
+# flutter build ios --release --no-codesign 编 .app，再手工打成 IPA（无签名，Sideloadly 装，免费 Apple ID，7 天重签）。
+# 注意：flutter build ipa --no-codesign 内部走 xcodebuild archive，archive 动作本身要求选定
+# Development Team + Provisioning Profile，--no-codesign 绕不开（首编 #1 因此失败）；编 .app 不走 archive，不需要 Team。
 # 图标沿用文库8原图标（ios/Runner/Assets.xcassets/AppIcon.appiconset，仓库里自带），只改显示名。
 # Bundle ID：com.tamei.reader（主 App），显示名「阅读」。
 #
@@ -37,8 +39,20 @@ jobs:
         continue-on-error: true
         run: flutter analyze
 
-      - name: Build unsigned IPA
-        run: flutter build ipa --no-codesign
+      - name: Build unsigned app
+        run: flutter build ios --release --no-codesign
+
+      - name: Package unsigned IPA
+        run: |
+          APP=build/ios/iphoneos/Runner.app
+          test -d "$APP" || { echo "Runner.app not found"; ls -R build/ios/iphoneos | head -50; exit 1; }
+          rm -rf Payload build/ios/ipa
+          mkdir -p Payload build/ios/ipa
+          cp -r "$APP" Payload/
+          ditto -c -k --sequesterRsrc --keepParent Payload build/ios/ipa/Reader-unsigned.ipa
+          rm -rf Payload
+          ls -lh build/ios/ipa/
+          shasum -a 256 build/ios/ipa/*.ipa
 
       - name: Locate IPA
         run: |
