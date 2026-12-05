@@ -83,6 +83,22 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  # iOS 依赖管理：强制用 CocoaPods，不用 Swift Package Manager。
+  # 根因（构建 #7/#8）：当前 stable Flutter 默认开启 SPM
+  # （features.dart：swiftPackageManager 在 stable 上 enabledByDefault: true）。
+  # 于是 flutter pub get 把 .flutter-plugins-dependencies 写成
+  # swift_package_manager_enabled.ios=true，pod install 时 podhelper
+  # 跳过所有带 Package.swift 的插件（4 个全跳过，只装 Flutter +
+  # WenkuBookEngine）；但 GeneratedPluginRegistrant.m 仍 @import 它们，
+  # 且本工程直接调 xcodebuild、不走 flutter build ios（后者才会在构建前
+  # 把 SPM 包接进 Xcode 工程），模块两边都没有，于是报
+  # "Module 'shared_preferences_foundation' not found"。
+  # 此开关是项目级配置（flutter_features_config.dart：pubspec.yaml 的
+  # flutter.config 优先于全局 config 与环境变量），之后所有 flutter
+  # 命令都按 CocoaPods 走，pod install 会把 4 个插件 pod 全装上。
+  config:
+    enable-swift-package-manager: false
   assets:
     - assets/branding/app-icon.png
     - assets/report/
