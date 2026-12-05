@@ -1,7 +1,7 @@
 import 'package:url_launcher/url_launcher.dart';
 
-export 'dictionary_sheet.dart';
-export 'dictionary_store.dart';
+/// 词典页（dictionary_sheet/dictionary_store）在分叉时已按用户决定删掉，
+/// 这里不再导出它们；查词仍走下方基于 url_launcher 的外部打开。
 export 'reader_text_picker.dart';
 
 Uri? readerDictionaryUri(String selectedText) {

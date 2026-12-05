@@ -1101,7 +1101,7 @@ class _ReaderToolsState extends State<ReaderTools>
                         color: Theme.of(context)
                             .colorScheme
                             .surfaceContainerHighest
-                            .withValues(alpha: enabled ? .42 : .22),
+                            .withValues(alpha: .42),
                         borderRadius: BorderRadius.circular(18),
                       ),
                       child: Padding(

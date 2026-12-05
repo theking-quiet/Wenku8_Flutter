@@ -40,4 +40,20 @@ class PortableBookPreparer {
   /// 准备一份便携文档：当前直接调用原生 convert，返回原生侧的拆分结果。
   Future<List<PreparedBookDocument>> prepare(String name, String path) =>
       convert(name, path);
+
+  /// 释放已暂存的便携文档副本：删除给定路径下的暂存文件。
+  ///
+  /// 只删本准备目录（临时目录 portable-book-import）内的文件；目录外的
+  /// 路径（原书、用户字体等）不动，不存在的路径跳过。调用方另有原生侧
+  /// 释放（releaseBooks 通道），这里只做 Dart 侧暂存清理。
+  Future<void> releasePaths(Iterable<String> paths) async {
+    final prefix = '${directory.path}/';
+    for (final path in paths) {
+      if (!path.startsWith(prefix)) continue;
+      final file = File(path);
+      if (await file.exists()) {
+        await file.delete();
+      }
+    }
+  }
 }

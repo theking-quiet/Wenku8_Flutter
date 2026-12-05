@@ -61,13 +61,13 @@ class ReaderPaperGeometry {
     final w = size.width;
     final h = size.height;
     // 正面按正常朝向排布；反面横向镜像，绘制时贴图再镜像一次，正好抵消。
-    final xs = mirrored ? [w, 0, w, 0] : [0, w, 0, w];
+    final List<double> xs = mirrored ? [w, 0.0, w, 0.0] : [0.0, w, 0.0, w];
     return ReaderPaperMesh(
       positions: Float32List.fromList([
         xs[0],
-        0,
+        0.0,
         xs[1],
-        0,
+        0.0,
         xs[2],
         h,
         xs[3],
@@ -75,7 +75,7 @@ class ReaderPaperGeometry {
       ]),
       normals: Float32List.fromList([1, 1, 1, 1]),
       indices: Uint16List.fromList([0, 1, 2, 2, 1, 3]),
-      uv: Float32List.fromList([0, 0, w, 0, 0, h, w, h]),
+      uv: Float32List.fromList([0.0, 0.0, w, 0.0, 0.0, h, w, h]),
       outline: outline ? (Path()..addRect(Offset.zero & size)) : Path(),
     );
   }
