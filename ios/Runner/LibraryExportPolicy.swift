@@ -6,6 +6,31 @@ struct LibraryImageExport {
   let name: String
 }
 
+/// Import format gate for "Open in" and document staging. The upstream
+/// snapshot never shipped this type's definition file (same class of gap as
+/// the 14 missing files fixed in 11004c7), so it is rebuilt here from the
+/// Dart-side policy in lib/book_import_limits.dart — same extension set and
+/// same per-format byte limits — rather than reviving any deleted feature.
+enum BookImportFormatPolicy {
+  static let extensions: Set<String> = [
+    "txt", "epub", "mobi", "azw", "azw3", "prc", "fb2", "pdf",
+    "doc", "docx", "rtf", "html", "htm", "xhtml", "md", "markdown", "zip",
+  ]
+
+  static func byteLimit(_ fileExtension: String) -> Int {
+    switch fileExtension.lowercased() {
+    case "zip", "epub", "pdf", "docx":
+      return 512 * 1024 * 1024
+    case "mobi", "azw", "azw3", "prc":
+      return 256 * 1024 * 1024
+    case "html", "htm", "xhtml", "md", "markdown":
+      return 32 * 1024 * 1024
+    default:
+      return 128 * 1024 * 1024
+    }
+  }
+}
+
 /// Match the existing backup/excerpt/original-image limits. Metadata probing
 /// does not allocate decoded full-size bitmaps or recompress original images.
 enum LibraryExportPolicy {
