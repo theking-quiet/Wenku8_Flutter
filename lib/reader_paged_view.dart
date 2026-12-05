@@ -468,7 +468,15 @@ class _ReaderPagedViewState extends State<ReaderPagedView>
   );
   double get _headingExtent => _headingExtentFor(widget.title);
   double _headingExtentFor(String title) {
-    if (widget.bookTitle != null) return 0;
+    // Local books hide the heading band by default; when the chapter row
+    // moves to the top, reserve the same band online books use so the
+    // body starts below the row instead of under it. The show toggle
+    // hides the row, so the band collapses with it (no empty row left).
+    final chapterOnTop =
+        widget.bookTitle != null &&
+        widget.preferences.chapterPosition == ReaderChapterPosition.top &&
+        widget.preferences.showChapterProgress;
+    if (widget.bookTitle != null && !chapterOnTop) return 0;
     final painter = TextPainter(
       text: TextSpan(text: title, style: _chapterHeadingStyle(widget.style)),
       textDirection: Directionality.of(context),
@@ -1601,7 +1609,10 @@ class _ReaderPagedViewState extends State<ReaderPagedView>
                 top: 0,
                 child: part(widget.status!),
               ),
-            if (widget.bookTitle == null || widget.preferences.showReaderStatus)
+            if ((widget.bookTitle == null &&
+                    widget.preferences.showChapterProgress) ||
+                (widget.bookTitle != null &&
+                    widget.preferences.showReaderStatus))
               Positioned(
                 top: widget.bookTitle == null
                     ? padding.top
@@ -1616,7 +1627,7 @@ class _ReaderPagedViewState extends State<ReaderPagedView>
                   information(
                     widget.bookTitle != null
                         ? ReaderStatusFooter(
-                            key: key('reader-chapter-location'),
+                            key: key('reader-status-location'),
                             compact: true,
                             statusBand: true,
                             fontSize: widget.preferences.statusFontSize,
@@ -1629,7 +1640,7 @@ class _ReaderPagedViewState extends State<ReaderPagedView>
                   ),
                 ),
               ),
-            if (chapterOnTop)
+            if (chapterOnTop && widget.preferences.showChapterProgress)
               Positioned(
                 top: padding.top,
                 left: padding.left > statusInsets.left
@@ -1645,7 +1656,9 @@ class _ReaderPagedViewState extends State<ReaderPagedView>
                   ),
                 ),
               ),
-            if (widget.bookTitle != null && !chapterOnTop)
+            if (widget.bookTitle != null &&
+                !chapterOnTop &&
+                widget.preferences.showChapterProgress)
               Positioned(
                 left: padding.left,
                 right: padding.right,

@@ -1795,6 +1795,15 @@ class _ReaderToolsState extends State<ReaderTools>
         ),
       if (category == 'screen')
         _adjustment(
+          _switch(
+            context,
+            '显示章节与进度',
+            prefs.showChapterProgress,
+            (v) => _preferences(prefs.copyWith(showChapterProgress: v)),
+          ),
+        ),
+      if (category == 'screen')
+        _adjustment(
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -2137,6 +2146,42 @@ class _ReaderToolsState extends State<ReaderTools>
                   _preferences(_readerPreferences.copyWith(brightness: v)),
             ),
             const ValueKey('reader-brightness'),
+          ),
+        ),
+      if (category == 'screen')
+        _adjustment(
+          Align(
+            alignment: Alignment.centerRight,
+            child: GlassTextButton(
+              key: const ValueKey('reader-reset-screen-settings'),
+              onPressed: () async {
+                try {
+                  await widget.state.setKeepScreenOn(false);
+                } catch (_) {
+                  if (context.mounted) {
+                    showNovelFeedback(context, '亮屏设置保存失败，请重试');
+                  }
+                  return;
+                }
+                _preferences(
+                  prefs.copyWith(
+                    hideSystemStatus: false,
+                    showStatusInfo: true,
+                    showChapterProgress: true,
+                    chapterPosition: ReaderChapterPosition.bottom,
+                    statusFontSize: 12,
+                    statusTopOffset: 0,
+                    statusSideInset: 0,
+                    edgeBrightness: false,
+                    systemBrightness: true,
+                  ),
+                );
+                if (context.mounted) {
+                  showNovelFeedback(context, '屏幕设置已恢复默认');
+                }
+              },
+              child: const AppText('恢复默认屏幕设置'),
+            ),
           ),
         ),
     ];
