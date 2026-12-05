@@ -1,11 +1,11 @@
 {
   "status": "success",
-  "run_id": "47517542813",
-  "run_number": 11,
-  "sha": "b763ae028f464c53464d1be76c4092b063fdfcf6",
+  "run_id": "47522046730",
+  "run_number": 12,
+  "sha": "796b49d044ec0a682e4ca1d40644aa372bde3b4e",
   "ipa": "Reader-unsigned.ipa",
-  "size_bytes": 19414575,
-  "sha256": "547a560222e15241ec4b9c2309aa72995a962ecad3cf1108f9a1c3270e150d77",
-  "built_at": "2026-12-05T12:05:49Z",
-  "artifact_url": "https://github.com/theking-quiet/Wenku8_Flutter/actions/runs/47517542813"
+  "size_bytes": 19418972,
+  "sha256": "5040606db3714296e9446aa9cf5e29bdc783eeb4f3218d7e5c5e4af13fb44ea4",
+  "built_at": "2026-12-05T12:56:55Z",
+  "artifact_url": "https://github.com/theking-quiet/Wenku8_Flutter/actions/runs/47522046730"
 }
