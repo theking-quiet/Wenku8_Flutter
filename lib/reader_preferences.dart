@@ -238,12 +238,16 @@ class ReaderPreferences {
   }
 
   Color background(bool dark) => switch (paper) {
+    // Pure black in dark mode: on OLED the paper turns the pixels off,
+    // matching the PureLibro reference. The app-wide ArchiveDesign
+    // darkBackground stays #191919 on purpose, so the bookshelf and
+    // other pages are untouched; only the reading paper goes black.
     ReaderPaper.system =>
-      dark ? ArchiveDesign.darkBackground : const Color(0xFFF7F7F2),
+      dark ? const Color(0xFF000000) : const Color(0xFFF7F7F2),
     ReaderPaper.milk => const Color(0xFFF6F5EF),
     ReaderPaper.parchment => const Color(0xFFEDE2CA),
     ReaderPaper.sage => const Color(0xFFE4EBDD),
-    ReaderPaper.night => ArchiveDesign.darkBackground,
+    ReaderPaper.night => const Color(0xFF000000),
   };
   Color controlForeground(bool dark) =>
       paper == ReaderPaper.night || paper == ReaderPaper.system && dark
