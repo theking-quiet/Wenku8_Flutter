@@ -13,6 +13,7 @@ import '../feature_pages.dart';
 import '../local_books.dart';
 import 'book_source.dart';
 import 'book_source_client.dart';
+import 'book_source_detail_page.dart';
 import 'book_source_store.dart';
 
 class BookSourceSearchPage extends StatefulWidget {
@@ -116,6 +117,19 @@ class _BookSourceSearchPageState extends State<BookSourceSearchPage> {
     }
   }
 
+  void _openDetail(BookSource source, SourceBook book) {
+    pushNovelPage<void>(
+      context,
+      BookSourceDetailPage(
+        source: source,
+        book: book,
+        onDownload: _download,
+        isDownloading: (url) => _downloading.contains(url),
+      ),
+      reduceMotion: MediaQuery.disableAnimationsOf(context),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     // 本页文本样式全部显式定死（颜色跟随主题、无下划线），不依赖继承，
@@ -210,58 +224,38 @@ class _BookSourceSearchPageState extends State<BookSourceSearchPage> {
                           for (final book in group.items)
                             Padding(
                               padding: const EdgeInsets.only(bottom: 10),
-                              child: ContentPanel(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: AppText(
-                                            book.title,
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w600,
+                              child: GestureDetector(
+                                onTap: () => _openDetail(group.source, book),
+                                child: ContentPanel(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: AppText(
+                                              book.title,
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w600,
+                                              ),
                                             ),
                                           ),
-                                        ),
-                                        if (book.format != null)
-                                          AppText(
-                                            book.format!.toUpperCase(),
-                                            style: TextStyle(
-                                              fontSize: 11,
-                                              color: Theme.of(context)
-                                                  .colorScheme
-                                                  .onSurfaceVariant,
+                                          if (book.format != null)
+                                            AppText(
+                                              book.format!.toUpperCase(),
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                color: Theme.of(context)
+                                                    .colorScheme
+                                                    .onSurfaceVariant,
+                                              ),
                                             ),
-                                          ),
-                                      ],
-                                    ),
-                                    if (book.author.isNotEmpty) ...[
-                                      const SizedBox(height: 4),
-                                      AppText(
-                                        book.author,
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .onSurfaceVariant,
-                                        ),
+                                        ],
                                       ),
-                                    ],
-                                    if (book.intro.isNotEmpty) ...[
-                                      const SizedBox(height: 4),
-                                      AppText(
-                                        book.intro,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(fontSize: 13),
-                                      ),
-                                    ],
-                                    const SizedBox(height: 8),
-                                    Row(
-                                      children: [
+                                      if (book.author.isNotEmpty) ...[
+                                        const SizedBox(height: 4),
                                         AppText(
-                                          '来源：${book.sourceName}',
+                                          book.author,
                                           style: TextStyle(
                                             fontSize: 12,
                                             color: Theme.of(context)
@@ -269,26 +263,49 @@ class _BookSourceSearchPageState extends State<BookSourceSearchPage> {
                                                 .onSurfaceVariant,
                                           ),
                                         ),
-                                        const Spacer(),
-                                        GlassTextButton(
-                                          onPressed:
-                                              _downloading.contains(book.bookUrl)
-                                              ? null
-                                              : () => _download(
-                                                  group.source,
-                                                  book,
-                                                ),
-                                          child: AppText(
-                                            _downloading.contains(book.bookUrl)
-                                                ? '下载中…'
-                                                : '下载',
-                                          ),
+                                      ],
+                                      if (book.intro.isNotEmpty) ...[
+                                        const SizedBox(height: 4),
+                                        AppText(
+                                          book.intro,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(fontSize: 13),
                                         ),
                                       ],
-                                    ),
-                                  ],
+                                      const SizedBox(height: 8),
+                                      Row(
+                                        children: [
+                                          AppText(
+                                            '来源：${book.sourceName}',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              color: Theme.of(context)
+                                                  .colorScheme
+                                                  .onSurfaceVariant,
+                                            ),
+                                          ),
+                                          const Spacer(),
+                                          GlassTextButton(
+                                            onPressed:
+                                                _downloading.contains(book.bookUrl)
+                                                ? null
+                                                : () => _download(
+                                                    group.source,
+                                                    book,
+                                                  ),
+                                            child: AppText(
+                                              _downloading.contains(book.bookUrl)
+                                                  ? '下载中…'
+                                                  : '下载',
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ),
+                                ),
                             ),
                         ],
                       ],

@@ -711,6 +711,85 @@ Future<String> _extractContentText(
   return vals.join('\n');
 }
 
+/// 正文内置清洗：块级标签换行、去剩余标签、解 HTML 实体、压空行。
+/// 只用于 TXT 拼书（fetchChapterText），EPUB 直下不走这里。
+String _cleanChapterText(String input) {
+  var text = input.replaceAll(RegExp(r'\r\n?'), '\n');
+  // 块级标签（开标签和收标签）先换成换行，避免段落粘在一起。
+  text = text.replaceAll(
+    RegExp(
+      r'</?(p|div|li|tr|h[1-6]|blockquote|section|article)(\s[^>]*)?>',
+      caseSensitive: false,
+    ),
+    '\n',
+  );
+  text = text.replaceAll(RegExp(r'<br[^>]*>', caseSensitive: false), '\n');
+  // 去掉剩余标签（只认字母开头的真标签，避免吃掉正文里的 < 比较符）。
+  text = text.replaceAll(RegExp(r'</?[a-zA-Z][^>]*>'), '');
+  // 解 HTML 实体。
+  text = _decodeHtmlEntities(text);
+  // 每行去首尾空白，多余空行最多留两个，首尾 trim。
+  final lines = text.split('\n').map((line) => line.trim()).toList();
+  final kept = <String>[];
+  var blanks = 0;
+  for (final line in lines) {
+    if (line.isEmpty) {
+      blanks++;
+      if (blanks <= 2) kept.add('');
+    } else {
+      blanks = 0;
+      kept.add(line);
+    }
+  }
+  return kept.join('\n').trim();
+}
+
+/// 解常见 HTML 实体：命名实体、十进制数字实体、十六进制数字实体。
+/// 认不出的原样保留，避免把正文里的 & 吃掉。
+String _decodeHtmlEntities(String input) {
+  const named = <String, String>{
+    'nbsp': ' ',
+    'amp': '&',
+    'lt': '<',
+    'gt': '>',
+    'quot': '"',
+    'apos': "'",
+    '#39': "'",
+    'hellip': '…',
+    'mdash': '—',
+    'ndash': '–',
+    'lsquo': '‘',
+    'rsquo': '’',
+    'ldquo': '“',
+    'rdquo': '”',
+  };
+  var text = input.replaceAllMapped(
+    RegExp(r'&([a-zA-Z]+|#\d+);'),
+    (match) => named[match.group(1)!] ?? match.group(0)!,
+  );
+  text = text.replaceAllMapped(
+    RegExp(r'&#(\d+);'),
+    (match) {
+      final code = int.tryParse(match.group(1)!);
+      if (code == null || code <= 0 || code > 0x10FFFF) {
+        return match.group(0)!;
+      }
+      return String.fromCharCode(code);
+    },
+  );
+  text = text.replaceAllMapped(
+    RegExp(r'&#[xX]([0-9a-fA-F]+);'),
+    (match) {
+      final code = int.tryParse(match.group(1)!, radix: 16);
+      if (code == null || code <= 0 || code > 0x10FFFF) {
+        return match.group(0)!;
+      }
+      return String.fromCharCode(code);
+    },
+  );
+  return text;
+}
+
 Future<String> fetchChapterText(BookSource source, String chapterUrl) async {
   final rules = source.ruleContent ?? {};
   final contentRule = rules['content'];
@@ -742,7 +821,7 @@ Future<String> fetchChapterText(BookSource source, String chapterUrl) async {
     nextUrl = _nextContentUrl(source, res2.text, res2.url);
     if (nextUrl.isNotEmpty) nextUrl = absUrl(res2.url, nextUrl);
   }
-  // replaceRegex：##pattern##replacement，可多行多条（规则自带的清理，本引擎不另加清洗）。
+  // replaceRegex：##pattern##replacement，可多行多条（规则自带的清理）。
   final replaceRegex = rules['replaceRegex'];
   if (replaceRegex != null) {
     for (final rawLine in replaceRegex.toString().split('\n')) {
@@ -769,7 +848,10 @@ Future<String> fetchChapterText(BookSource source, String chapterUrl) async {
       }
     }
   }
-  return out.trim();
+  // 内置清洗：不管规则有没有 replaceRegex 都跑一遍——规则抓到的正文
+  // 常带原始 HTML（<br>、&nbsp; 等），不洗就原样拼进 TXT 全是乱码。
+  // 只动 TXT 拼书这条路（assembleTxt ← fetchChapterText），EPUB 直下不受影响。
+  return _cleanChapterText(out);
 }
 
 /// 章节源按规则抓正文拼成 UTF-8 TXT（4 路并发，与 sources.js 一致）。
